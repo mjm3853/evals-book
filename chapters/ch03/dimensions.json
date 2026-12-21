@@ -1,0 +1,21 @@
+{
+  "intent": [
+    "return or refund",
+    "store hours",
+    "shipping cost or status",
+    "book recommendation with constraints",
+    "price matching or discounts",
+    "gift cards"
+  ],
+  "persona": [
+    "first-time customer",
+    "frustrated repeat customer",
+    "parent buying for a child",
+    "terse mobile user"
+  ],
+  "scenario": [
+    "clearly covered by store policy",
+    "edge case the policy only partly covers",
+    "request the policy does not allow"
+  ]
+}

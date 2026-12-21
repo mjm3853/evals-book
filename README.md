@@ -1,13 +1,24 @@
 # evals-book
 
-Workspace for exercises and experiments while working through *Evals for AI Engineers*.
+Workspace for exercises and experiments while working through
+[*Evals for AI Engineers*](http://ai-evals.com/) by Shreya Shankar and Hamel Husain (O'Reilly):
+a practical guide to error analysis, building automated evaluators, and monitoring AI in
+production. The [O'Reilly listing](https://www.oreilly.com/library/view/evals-for-ai/9798341660717/)
+has a chapter preview.
+
+## How the repo follows the book
+
+The book is organized around an **Analyze → Measure → Improve** lifecycle in four parts:
+I. Foundations (ch 1–2), II. The Analyze Phase (ch 3–4), III. The Measure Phase (ch 5–8) and
+IV. Production and Improvement (ch 9–12). Each chapter has a folder under `chapters/`, and the
+shared package grows as the chapters need it.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `src/evals_book/` | Shared library: `llm` (generation + LLM-as-judge; Claude via the Anthropic SDK, other providers via LiteLLM), `data` (JSONL traces, sampling, splits), `metrics` (judge TPR/TNR, kappa, bias-corrected pass rate with bootstrap CI), `tracking` (per-run config/results) |
-| `chapters/chNN/` | Notes and exercises that follow the book |
+| `src/evals_book/` | Shared library: `llm` (generation + LLM-as-judge; Claude via the Anthropic SDK, other providers via LiteLLM), `data` (JSONL traces, sampling, splits), `synthetic` (dimensions → tuples → queries), `annotation` (open/axial coding storage and failure-mode counts), `metrics` (judge TPR/TNR, kappa, bias-corrected pass rate with bootstrap CI), `tracking` (per-run config/results) |
+| `chapters/chNN/` | Notes, section checklists and exercises for each of the 12 chapters; see [chapters/README.md](chapters/README.md) for the map from book to code |
 | `experiments/<name>/` | Self-contained experiments; start from `experiments/_template` |
 | `notebooks/` | Scratch Jupyter notebooks |
 | `data/` | Curated datasets; `data/raw/` is gitignored |
