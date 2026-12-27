@@ -1,0 +1,648 @@
+[
+ {
+  "id": "evaluation",
+  "ch": 1,
+  "section": "What Is Evaluation?",
+  "name": "Evaluation",
+  "gist": "A systematic way to judge whether an AI application does its job well enough, using evidence you can look at again.",
+  "use": "Ask what decision the evaluation feeds. If no result would change what you do next, it is measuring the wrong thing.",
+  "see": [
+   "trace",
+   "failure-mode"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "three-gulfs",
+  "ch": 1,
+  "section": "The Three Gulfs of LLM Application Development",
+  "name": "The three gulfs",
+  "gist": "Three gaps that make LLM apps hard to get right: comprehension (you don't know your data), specification (you didn't tell the model what you meant) and generalization (it was told, and still fails on some inputs).",
+  "use": "When a trace fails, ask which gap it came from. A vague prompt needs a clearer prompt; a clear prompt that still fails needs an evaluator or a design change.",
+  "see": [
+   "lifecycle",
+   "failure-mode"
+  ],
+  "code": null,
+  "lab": "gulfs",
+  "src": null
+ },
+ {
+  "id": "lifecycle",
+  "ch": 1,
+  "section": "The LLM Evaluation Lifecycle: Bridging the Gulfs with Evaluation",
+  "name": "Analyze, Measure, Improve",
+  "gist": "The loop the book is organized around: read traces to find out how the app fails, build evaluators to measure how often, change the app, then go around again.",
+  "use": "Know which step you're in. Measuring before analyzing usually produces precise numbers about the wrong failure.",
+  "see": [
+   "three-gulfs",
+   "open-coding",
+   "judge"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "trace",
+  "ch": 3,
+  "section": "Establishing Terminology",
+  "name": "Trace",
+  "gist": "The full record of what happened for one input: the messages, any retrieved documents and tool calls, and the final output.",
+  "use": "Judge the whole trace, not just the last message. The cause of a bad answer is often an earlier step.",
+  "see": [
+   "open-coding",
+   "first-failure"
+  ],
+  "code": "src/evals_book/data.py",
+  "lab": null,
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "agent-loop",
+  "ch": 2,
+  "section": "Components of LLM Agents",
+  "name": "Agent loop",
+  "gist": "A model that repeatedly picks an action, sees the result and decides what to do next until it stops.",
+  "use": "Each extra step is another place to fail, so traces need to record every step.",
+  "see": [
+   "trace",
+   "tool-stages"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "absolute-comparative",
+  "ch": 2,
+  "section": "Evaluation Setups",
+  "name": "Absolute and comparative evaluation",
+  "gist": "Absolute evaluation scores one output on its own (did it pass?). Comparative evaluation asks which of two outputs is better.",
+  "use": "Use absolute checks to track quality over time and comparisons to choose between two versions. A win in a comparison doesn't mean the winner is good.",
+  "see": [
+   "binary-labels",
+   "judge"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "dimensions",
+  "ch": 3,
+  "section": "Defining Dimensions",
+  "name": "Dimensions",
+  "gist": "The ways real queries vary that you expect to affect how the app behaves, such as intent, persona and scenario.",
+  "use": "Choose dimensions where you suspect failures. One that never changes the app's behavior only dilutes coverage.",
+  "see": [
+   "tuples",
+   "coverage"
+  ],
+  "code": "chapters/ch03/dimensions.json",
+  "lab": "tuples",
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "tuples",
+  "ch": 3,
+  "section": "Generating Tuples and Queries",
+  "name": "Tuples, then queries",
+  "gist": "Pick one value per dimension to get a tuple, then have a model write a realistic message for it. Splitting the steps keeps coverage under your control.",
+  "use": "Read the queries before running the app. Repeated openings or details mean the model fell back on its favorite phrasing.",
+  "see": [
+   "dimensions",
+   "coverage"
+  ],
+  "code": "src/evals_book/synthetic.py",
+  "lab": "tuples",
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "coverage",
+  "ch": 3,
+  "section": "Creating a Starting Dataset of Traces",
+  "name": "Coverage",
+  "gist": "How evenly your traces spread over the situations you care about.",
+  "use": "Check the coverage grid before trusting a pass rate. An empty cell is something you know nothing about, not something that works.",
+  "see": [
+   "dimensions",
+   "saturation"
+  ],
+  "code": null,
+  "lab": "chance",
+  "src": null
+ },
+ {
+  "id": "open-coding",
+  "ch": 3,
+  "section": "Open Coding: Reading and Labeling Traces",
+  "name": "Open coding",
+  "gist": "Read traces one at a time, mark pass or fail, and write what went wrong in your own words, without categories.",
+  "use": "Be specific to the trace. \"Promised a refund the policy doesn't allow\" groups well later; \"bad answer\" doesn't.",
+  "see": [
+   "axial-coding",
+   "first-failure",
+   "binary-labels"
+  ],
+  "code": "chapters/ch03/annotate.py",
+  "lab": null,
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "first-failure",
+  "ch": 3,
+  "section": "Open Coding: Reading and Labeling Traces",
+  "name": "First failure upstream",
+  "gist": "When several things go wrong in one trace, note the earliest one, because later problems are often caused by it.",
+  "use": "If fixing the first problem would make the others disappear, they aren't separate failures.",
+  "see": [
+   "open-coding",
+   "trace"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "binary-labels",
+  "ch": 3,
+  "section": "Labeling Traces with Structured Failure Modes",
+  "name": "Binary pass/fail",
+  "gist": "One yes-or-no decision per trace or per failure mode, instead of a 1 to 5 score.",
+  "use": "If you keep wanting to give a 3, split the question into smaller yes-or-no checks.",
+  "see": [
+   "open-coding",
+   "kappa",
+   "judge"
+  ],
+  "code": null,
+  "lab": null,
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "axial-coding",
+  "ch": 3,
+  "section": "Axial Coding: Structuring Failure Modes",
+  "name": "Axial coding",
+  "gist": "Group your open notes into a small set of named failure modes, each defined well enough that someone else would sort the notes the same way.",
+  "use": "A model can draft groupings, but edit them. Merge modes you'd fix the same way, split ones you'd fix differently.",
+  "see": [
+   "open-coding",
+   "failure-mode"
+  ],
+  "code": "chapters/ch03/analyze.py",
+  "lab": null,
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "failure-mode",
+  "ch": 3,
+  "section": "Axial Coding: Structuring Failure Modes",
+  "name": "Failure mode",
+  "gist": "A specific, named way the app goes wrong that you can recognize in a trace and count.",
+  "use": "Fix by frequency times harm. The most common mode isn't always the first one to fix.",
+  "see": [
+   "axial-coding",
+   "judge"
+  ],
+  "code": "src/evals_book/annotation.py",
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "saturation",
+  "ch": 3,
+  "section": "Iteration and Refinement",
+  "name": "Saturation",
+  "gist": "The point where reading more traces stops turning up new failure modes.",
+  "use": "Watch the discovery curve on the Insights page. If it's still climbing, keep reading; if it's flat, start measuring.",
+  "see": [
+   "coverage",
+   "failure-mode"
+  ],
+  "code": null,
+  "lab": "chance",
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "single-expert",
+  "ch": 4,
+  "section": "When a Single Expert Is Enough",
+  "name": "One expert decides",
+  "gist": "For many products, one trusted domain expert making the final quality calls beats a committee.",
+  "use": "Bring in more annotators when the product spans domains no single person knows, then measure how well they agree.",
+  "see": [
+   "kappa",
+   "rubric"
+  ],
+  "code": null,
+  "lab": null,
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "rubric",
+  "ch": 4,
+  "section": "A Collaborative Annotation Workflow",
+  "name": "Rubric",
+  "gist": "Written criteria for pass and fail, with examples, that let different people reach the same label.",
+  "use": "Label independently first, then compare. The disagreements show you which sentence in the rubric is vague.",
+  "see": [
+   "kappa",
+   "alignment"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "percent-agreement",
+  "ch": 4,
+  "section": "Measuring Inter-Annotator Agreement",
+  "name": "Percent agreement",
+  "gist": "The share of traces two people labeled the same way. Easy to read, and misleading when most traces pass.",
+  "use": "If 95% of traces pass, two people who label everything \"pass\" agree 95% of the time and have found nothing.",
+  "see": [
+   "kappa"
+  ],
+  "code": "src/evals_book/metrics.py",
+  "lab": "kappa",
+  "src": null
+ },
+ {
+  "id": "kappa",
+  "ch": 4,
+  "section": "Measuring Inter-Annotator Agreement",
+  "name": "Cohen's kappa",
+  "gist": "Agreement beyond what two annotators would reach by chance: 1 is perfect, 0 is no better than chance.",
+  "use": "Read it next to the raw table. With very few failures, kappa swings a lot on one or two labels.",
+  "see": [
+   "percent-agreement",
+   "rubric"
+  ],
+  "code": "src/evals_book/metrics.py",
+  "lab": "kappa",
+  "src": null
+ },
+ {
+  "id": "alignment",
+  "ch": 4,
+  "section": "Facilitating Alignment Sessions",
+  "name": "Alignment session",
+  "gist": "A meeting to work through disagreements and change the rubric so the same disagreement doesn't come back.",
+  "use": "The output is a clearer rubric, not a list of who was right.",
+  "see": [
+   "rubric",
+   "kappa"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "code-check",
+  "ch": 5,
+  "section": "Implementing Metrics (How to Measure)",
+  "name": "Code-based check",
+  "gist": "A deterministic test on the output: valid JSON, a required phrase, a number within limits.",
+  "use": "Try this before a judge. It's cheap, fast and gives the same answer each time.",
+  "see": [
+   "judge"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "judge",
+  "ch": 5,
+  "section": "Writing LLM-as-Judge Prompts",
+  "name": "LLM-as-judge",
+  "gist": "A model prompted to decide whether an output shows one specific failure.",
+  "use": "Give each judge one narrow failure mode, clear pass and fail definitions and a few examples, and ask for a binary answer.",
+  "see": [
+   "splits",
+   "tpr-tnr",
+   "code-check"
+  ],
+  "code": "src/evals_book/llm.py",
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "splits",
+  "ch": 5,
+  "section": "Data Splits for Designing and Validating LLM-as-Judge",
+  "name": "Train, dev and test splits",
+  "gist": "Take prompt examples from train, tune the judge on dev, and check it once on test.",
+  "use": "If a test trace ever appears in the judge prompt, its score tells you nothing.",
+  "see": [
+   "judge",
+   "tpr-tnr"
+  ],
+  "code": "src/evals_book/data.py",
+  "lab": null,
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "tpr-tnr",
+  "ch": 5,
+  "section": "Iterative Prompt Refinement for the LLM-as-Judge",
+  "name": "TPR and TNR",
+  "gist": "How often the judge agrees with you on traces you passed (TPR) and on traces you failed (TNR). That is this repo's convention, where \"positive\" means pass.",
+  "use": "Look at both. A judge that passes everything has a perfect TPR and a TNR of zero. Other sources call a failure the positive class, which swaps the two.",
+  "see": [
+   "judge",
+   "corrected-rate",
+   "splits"
+  ],
+  "code": "src/evals_book/metrics.py",
+  "lab": "judge",
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "corrected-rate",
+  "ch": 5,
+  "section": "Estimating True Success Rates with Imperfect Judges",
+  "name": "Corrected success rate",
+  "gist": "An estimate of the true pass rate that takes the judge's known error rates into account.",
+  "use": "The raw judge rate can be far off when the judge misses failures. Correct it, then report the interval.",
+  "see": [
+   "tpr-tnr",
+   "bootstrap"
+  ],
+  "code": "src/evals_book/metrics.py",
+  "lab": "judge",
+  "src": null
+ },
+ {
+  "id": "bootstrap",
+  "ch": 5,
+  "section": "Estimating True Success Rates with Imperfect Judges",
+  "name": "Bootstrap interval",
+  "gist": "Resample your labels many times and recompute the estimate, to see how much it could move with different traces.",
+  "use": "A wide interval usually means too few human labels, not too few judge calls.",
+  "see": [
+   "corrected-rate"
+  ],
+  "code": "src/evals_book/metrics.py",
+  "lab": "judge",
+  "src": null
+ },
+ {
+  "id": "session-level",
+  "ch": 6,
+  "section": "Evaluating at Different Levels",
+  "name": "Session and turn level",
+  "gist": "Judge the whole conversation (did the user get what they came for?) or a single reply within it.",
+  "use": "Start with the session. Go down to turns only for the sessions that failed.",
+  "see": [
+   "coherence",
+   "trace"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "coherence",
+  "ch": 6,
+  "section": "Evaluating at Different Levels",
+  "name": "Coherence and memory",
+  "gist": "Whether the assistant stays consistent and keeps using what it was told earlier.",
+  "use": "Compare the late turns with facts and constraints the user gave at the start.",
+  "see": [
+   "session-level",
+   "simulators"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "simulators",
+  "ch": 6,
+  "section": "Practical Strategies for Multi-Turn Evaluation",
+  "name": "User simulator",
+  "gist": "A model that plays the user so you can generate whole conversations.",
+  "use": "Simulated users tend to be patient and clear. Check them against real conversations.",
+  "see": [
+   "coherence",
+   "tuples"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "retrieval-metrics",
+  "ch": 7,
+  "section": "Metrics for Retrieval Quality",
+  "name": "Retrieval metrics",
+  "gist": "Measures of whether the right documents were found and ranked near the top: precision@k, recall@k, MRR and NDCG@k.",
+  "use": "Evaluate retrieval before generation. If the right passage never arrived, the answer had little chance.",
+  "see": [
+   "chunking",
+   "generation-quality"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "chunking",
+  "ch": 7,
+  "section": "Evaluating and Optimizing Chunking Strategies",
+  "name": "Chunking",
+  "gist": "How documents are cut into the pieces that get retrieved.",
+  "use": "Treat size and overlap as settings to test against retrieval metrics, not constants to copy.",
+  "see": [
+   "retrieval-metrics"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "generation-quality",
+  "ch": 7,
+  "section": "Evaluating Generation Quality",
+  "name": "Generation quality in RAG",
+  "gist": "Whether the answer sticks to the retrieved text and actually addresses the question.",
+  "use": "These fail separately: an answer can be faithful to the passage and still miss the question.",
+  "see": [
+   "retrieval-metrics",
+   "judge"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "tool-stages",
+  "ch": 8,
+  "section": "Evaluating Tool Calls",
+  "name": "Tool-call stages",
+  "gist": "A tool call can fail at four points: choosing the tool, writing the arguments, running it, and using what came back.",
+  "use": "Label the stage as well as the failure. The fix for each is in a different place.",
+  "see": [
+   "transition-heatmap",
+   "agent-loop"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "transition-heatmap",
+  "ch": 8,
+  "section": "Debugging Multi-Step Traces",
+  "name": "Transition failure heatmap",
+  "gist": "A grid of the last step that worked against the first step that failed, counted over many traces.",
+  "use": "The busy cells show which handoff between steps to investigate first.",
+  "see": [
+   "tool-stages",
+   "failure-mode"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "ci",
+  "ch": 9,
+  "section": "CI: Building a Safety Net Against Regressions",
+  "name": "Regression suite",
+  "gist": "A fixed set of cases, run on every change, that catches failures you've already fixed coming back.",
+  "use": "Keep it small, fast and made of real past failures.",
+  "see": [
+   "monitoring",
+   "code-check"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "monitoring",
+  "ch": 9,
+  "section": "CD and Online Monitoring",
+  "name": "Online monitoring",
+  "gist": "Running evaluators on a sample of production traffic to see quality on inputs you didn't plan for.",
+  "use": "Re-check judges against fresh human labels. The inputs drift, and so does the judge.",
+  "see": [
+   "ci",
+   "guardrail",
+   "corrected-rate"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "guardrail",
+  "ch": 9,
+  "section": "CD and Online Monitoring",
+  "name": "Guardrail",
+  "gist": "A check in the request path that can block or change a reply before the user sees it.",
+  "use": "It has to be fast and rarely wrong, because each false alarm hits a real user.",
+  "see": [
+   "monitoring",
+   "code-check"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "review-interface",
+  "ch": 10,
+  "section": "The Case for Custom Review Interfaces",
+  "name": "Custom review interface",
+  "gist": "A labeling screen built around your own traces, so each decision takes fewer clicks and less scrolling.",
+  "use": "Show the output the way the user would see it, with everything needed to judge it on one screen.",
+  "see": [
+   "sampling",
+   "open-coding"
+  ],
+  "code": "chapters/ch03/annotate.py",
+  "lab": null,
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "sampling",
+  "ch": 10,
+  "section": "Selecting Traces for Human Review",
+  "name": "Choosing what to review",
+  "gist": "Random samples show the overall picture, uncertain ones sharpen a judge, and failure-driven ones go deep on a known problem.",
+  "use": "Always keep some random traces in the mix. A targeted sample can't tell you the overall rate.",
+  "see": [
+   "review-interface",
+   "saturation"
+  ],
+  "code": null,
+  "lab": null,
+  "src": "https://hamel.dev/blog/posts/evals-faq/"
+ },
+ {
+  "id": "clustering",
+  "ch": 11,
+  "section": "EDA and Clustering to Surface Hypotheses",
+  "name": "Clustering traces",
+  "gist": "Group similar traces to find patterns you weren't looking for.",
+  "use": "A cluster is a hypothesis. Read traces from it before calling it a failure mode.",
+  "see": [
+   "semantic-search",
+   "failure-mode"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "semantic-search",
+  "ch": 11,
+  "section": "Semantic Search to Find Related Traces",
+  "name": "Semantic search",
+  "gist": "Find traces that mean something similar to one you're looking at, even if the words differ.",
+  "use": "Found one odd failure? Search for more like it to learn whether it's a one-off.",
+  "see": [
+   "clustering",
+   "sampling"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "effort-ladder",
+  "ch": 12,
+  "section": "Accuracy Optimization",
+  "name": "Improvement ladder",
+  "gist": "Try low-effort fixes such as clearer prompts first, then changes to how the agent works, then model-level changes.",
+  "use": "Re-run the same evaluation after each step, so you know which change helped.",
+  "see": [
+   "cascade",
+   "failure-mode"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ },
+ {
+  "id": "cascade",
+  "ch": 12,
+  "section": "Cost Optimization",
+  "name": "Model cascade",
+  "gist": "Send each request to a cheaper model first and escalate only when its answer isn't good enough.",
+  "use": "The savings depend on how well you can tell when to escalate, which is itself something to evaluate.",
+  "see": [
+   "effort-ladder"
+  ],
+  "code": null,
+  "lab": null,
+  "src": null
+ }
+]

@@ -17,7 +17,7 @@ shared package grows as the chapters need it.
 
 | Path | Purpose |
 |---|---|
-| `src/evals_book/` | Shared library: `llm` (generation + LLM-as-judge; Claude via the Anthropic SDK, other providers via LiteLLM), `data` (JSONL traces, sampling, splits), `synthetic` (dimensions → tuples → queries), `annotation` (open/axial coding storage and failure-mode counts), `metrics` (judge TPR/TNR, kappa, bias-corrected pass rate with bootstrap CI), `tracking` (per-run config/results) |
+| `src/evals_book/` | Shared library: `llm` (generation + LLM-as-judge; Claude via the Anthropic SDK, other providers via LiteLLM), `data` (JSONL traces, sampling, splits), `synthetic` (dimensions → tuples → queries), `annotation` (open/axial coding storage and failure-mode counts), `metrics` (judge TPR/TNR, kappa, bias-corrected pass rate with bootstrap CI), `tracking` (per-run config/results), [`command_center`](src/evals_book/command_center/README.md) (local dashboard) |
 | `chapters/chNN/` | Notes, section checklists and exercises for each of the 12 chapters; see [chapters/README.md](chapters/README.md) for the map from book to code |
 | `experiments/<name>/` | Self-contained experiments; start from `experiments/_template` |
 | `notebooks/` | Scratch Jupyter notebooks |
@@ -42,6 +42,7 @@ string such as `openai/gpt-5`, `gemini/gemini-2.5-pro` or `ollama/llama3` goes t
 ## Common commands
 
 ```bash
+uv run python -m evals_book.command_center   # dashboard for progress, traces and concepts
 uv run jupyter lab
 cp -r experiments/_template experiments/my-experiment
 uv run python experiments/my-experiment/run.py

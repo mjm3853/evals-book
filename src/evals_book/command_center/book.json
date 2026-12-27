@@ -1,0 +1,551 @@
+{
+ "parts": [
+  {
+   "numeral": "I",
+   "title": "Foundations",
+   "phase": null
+  },
+  {
+   "numeral": "II",
+   "title": "The Analyze Phase",
+   "phase": "Analyze"
+  },
+  {
+   "numeral": "III",
+   "title": "The Measure Phase",
+   "phase": "Measure"
+  },
+  {
+   "numeral": "IV",
+   "title": "Production and Improvement",
+   "phase": "Improve"
+  }
+ ],
+ "chapters": [
+  {
+   "n": 1,
+   "title": "Introduction",
+   "part": "I",
+   "sections": [
+    {
+     "title": "What Is Evaluation?",
+     "subsections": []
+    },
+    {
+     "title": "Evaluation Throughout the Lifecycle of an LLM",
+     "subsections": [
+      "Pretraining",
+      "Post-training",
+      "Application"
+     ]
+    },
+    {
+     "title": "Evaluation in Applications",
+     "subsections": []
+    },
+    {
+     "title": "The Three Gulfs of LLM Application Development",
+     "subsections": [
+      "The Gulf of Comprehension (Between the Developer and Data)",
+      "The Gulf of Specification (Between the Developer and the LLM Agent)",
+      "The Gulf of Generalization (Between the Data and the LLM Agent)"
+     ]
+    },
+    {
+     "title": "Why LLM Agent Evaluation Is Challenging",
+     "subsections": []
+    },
+    {
+     "title": "The LLM Evaluation Lifecycle: Bridging the Gulfs with Evaluation",
+     "subsections": [
+      "Analyze",
+      "Measure",
+      "Improve"
+     ]
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "title": "LLMs and Evaluation Basics",
+   "part": "I",
+   "sections": [
+    {
+     "title": "Components of LLM Agents",
+     "subsections": [
+      "Single LLM Call",
+      "Conversations",
+      "Retrieval",
+      "Tools",
+      "Agent Loops"
+     ]
+    },
+    {
+     "title": "Fundamentals of Prompting",
+     "subsections": [
+      "Prompts for Single LLM Calls",
+      "Retrieval Fundamentals",
+      "Tools and Agents"
+     ]
+    },
+    {
+     "title": "Evaluation Setups",
+     "subsections": [
+      "Absolute Evaluation",
+      "Comparative Evaluation"
+     ]
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Error Analysis",
+   "part": "II",
+   "sections": [
+    {
+     "title": "Establishing Terminology",
+     "subsections": []
+    },
+    {
+     "title": "Creating a Starting Dataset of Traces",
+     "subsections": []
+    },
+    {
+     "title": "Defining Dimensions",
+     "subsections": []
+    },
+    {
+     "title": "Generating Tuples and Queries",
+     "subsections": []
+    },
+    {
+     "title": "Open Coding: Reading and Labeling Traces",
+     "subsections": []
+    },
+    {
+     "title": "Axial Coding: Structuring Failure Modes",
+     "subsections": []
+    },
+    {
+     "title": "Labeling Traces with Structured Failure Modes",
+     "subsections": []
+    },
+    {
+     "title": "Iteration and Refinement",
+     "subsections": []
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": []
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Collaborative Evaluation Practices",
+   "part": "II",
+   "sections": [
+    {
+     "title": "When a Single Expert Is Enough",
+     "subsections": []
+    },
+    {
+     "title": "A Collaborative Annotation Workflow",
+     "subsections": []
+    },
+    {
+     "title": "Measuring Inter-Annotator Agreement",
+     "subsections": [
+      "Percent Agreement: Simple but Misleading",
+      "Cohen's Kappa: Adjusting for Chance",
+      "Interpreting Kappa Scores",
+      "Python Implementation",
+      "When to Use Other Metrics"
+     ]
+    },
+    {
+     "title": "Facilitating Alignment Sessions",
+     "subsections": [
+      "Preparing for the Session",
+      "Running the Session",
+      "Techniques for Improving the Rubric",
+      "What to Avoid",
+      "Escalation",
+      "Save Everything"
+     ]
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": [
+      "Skipping Independent Annotation",
+      "Starting with a Vague Rubric",
+      "Using Only Percent Agreement",
+      "Ignoring Temporal Drift",
+      "Synthetic-Annotator Collusion",
+      "Focusing on Past Labels Instead of Future Consistency"
+     ]
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Implementing Automated Evaluators",
+   "part": "III",
+   "sections": [
+    {
+     "title": "Defining the Right Metrics (What to Measure)",
+     "subsections": []
+    },
+    {
+     "title": "Implementing Metrics (How to Measure)",
+     "subsections": []
+    },
+    {
+     "title": "Writing LLM-as-Judge Prompts",
+     "subsections": []
+    },
+    {
+     "title": "Data Splits for Designing and Validating LLM-as-Judge",
+     "subsections": []
+    },
+    {
+     "title": "Iterative Prompt Refinement for the LLM-as-Judge",
+     "subsections": [
+      "When to Stop Refining",
+      "If Alignment Stalls"
+     ]
+    },
+    {
+     "title": "Estimating True Success Rates with Imperfect Judges",
+     "subsections": [
+      "Step 1: Measure Judge Accuracy",
+      "Step 2: Observe Raw Success Rate",
+      "Step 3: Correct the Observed Success Rate",
+      "Step 4: Quantify Uncertainty with a Bootstrap",
+      "Python Code for Estimating Success Rates"
+     ]
+    },
+    {
+     "title": "Optional: Group-wise Metrics for Evaluating Multiple Outputs",
+     "subsections": []
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": []
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Evaluating Multi-Turn Conversations",
+   "part": "III",
+   "sections": [
+    {
+     "title": "Evaluating at Different Levels",
+     "subsections": [
+      "Session Level",
+      "Turn Level",
+      "Conversational Coherence and Memory"
+     ]
+    },
+    {
+     "title": "Practical Strategies for Multi-Turn Evaluation",
+     "subsections": [
+      "Collecting Traces",
+      "Isolating Failures",
+      "Operationalizing Session-Level Success",
+      "User Simulators for Generating Test Conversations",
+      "Stratifying by Conversation Length",
+      "Perturbation Testing"
+     ]
+    },
+    {
+     "title": "Automated Evaluation of Multi-Turn Traces",
+     "subsections": []
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": []
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Evaluating Retrieval-Augmented Generation",
+   "part": "III",
+   "sections": [
+    {
+     "title": "Overview",
+     "subsections": []
+    },
+    {
+     "title": "Synthetically Generating Query-Answer Pairs",
+     "subsections": [
+      "Creating Harder Synthetic Queries",
+      "Filtering Synthetic Questions"
+     ]
+    },
+    {
+     "title": "Metrics for Retrieval Quality",
+     "subsections": [
+      "Precision@k and Recall@k",
+      "Mean Reciprocal Rank",
+      "Normalized Discounted Cumulative Gain (NDCG@k)"
+     ]
+    },
+    {
+     "title": "Evaluating and Optimizing Chunking Strategies",
+     "subsections": [
+      "Tuning Chunk Size and Overlap",
+      "Other Chunking Approaches"
+     ]
+    },
+    {
+     "title": "Evaluating Generation Quality",
+     "subsections": []
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": []
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Evaluating Tool Use and Complex Agents",
+   "part": "III",
+   "sections": [
+    {
+     "title": "What Are Tools and Why Do LLMs Use Them?",
+     "subsections": []
+    },
+    {
+     "title": "The Spectrum of Agency",
+     "subsections": []
+    },
+    {
+     "title": "Evaluating Tool Calls",
+     "subsections": [
+      "Stage 1: Tool Selection",
+      "Stage 2: Argument Generation",
+      "Stage 3: Tool Execution",
+      "Stage 4: Output Handling",
+      "Why Evaluate Each Stage Separately"
+     ]
+    },
+    {
+     "title": "Debugging Multi-Step Traces",
+     "subsections": [
+      "Traceability",
+      "From Traces to Systemic Patterns",
+      "The Transition Failure Heatmap",
+      "Investigating Hotspots",
+      "Evolving the Heatmap over Time"
+     ]
+    },
+    {
+     "title": "Handling Complex Input Data",
+     "subsections": [
+      "Images",
+      "Long Documents",
+      "PDF Documents"
+     ]
+    },
+    {
+     "title": "Adversarial and Security Evaluation",
+     "subsections": []
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": []
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Continuous Integration and Deployment for LLM Agents",
+   "part": "IV",
+   "sections": [
+    {
+     "title": "CI: Building a Safety Net Against Regressions",
+     "subsections": [
+      "Common Mistakes with CI",
+      "Revisiting Prompts When Models Improve"
+     ]
+    },
+    {
+     "title": "CD and Online Monitoring",
+     "subsections": [
+      "Observability",
+      "Running Automated Evaluators in Production",
+      "Guardrails",
+      "Judge Drift"
+     ]
+    },
+    {
+     "title": "The Continuous Improvement Flywheel",
+     "subsections": []
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": []
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Interfaces for Human Review",
+   "part": "IV",
+   "sections": [
+    {
+     "title": "The Case for Custom Review Interfaces",
+     "subsections": [
+      "Essential Interface Elements",
+      "Features That Improve Review Speed and Quality",
+      "Case Study: EvalGen"
+     ]
+    },
+    {
+     "title": "Selecting Traces for Human Review",
+     "subsections": [
+      "Random Sampling",
+      "Uncertainty Sampling",
+      "Failure-Driven Sampling"
+     ]
+    },
+    {
+     "title": "Navigating Trace Groups and Discovering Patterns",
+     "subsections": [
+      "Clustering",
+      "Search and Similarity Tools"
+     ]
+    },
+    {
+     "title": "Integrating Human Review into Engineering Workflows",
+     "subsections": []
+    },
+    {
+     "title": "Example Walkthrough: Reviewing Real Estate Assistant Emails",
+     "subsections": [
+      "Starting with a Spreadsheet",
+      "A Simple Custom UI",
+      "An Advanced Review Interface"
+     ]
+    },
+    {
+     "title": "Case Study: DocWrangler for Prompt Refinement",
+     "subsections": []
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": []
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Data Analysis for Traces",
+   "part": "IV",
+   "sections": [
+    {
+     "title": "EDA and Clustering to Surface Hypotheses",
+     "subsections": [
+      "Clustering",
+      "Beyond Clustering",
+      "From Clusters to Confirmed Hypotheses"
+     ]
+    },
+    {
+     "title": "Semantic Search to Find Related Traces",
+     "subsections": []
+    },
+    {
+     "title": "Using AI Coding Assistants",
+     "subsections": []
+    },
+    {
+     "title": "Common Pitfalls",
+     "subsections": []
+    },
+    {
+     "title": "Putting It Together",
+     "subsections": []
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Improving LLM Agents",
+   "part": "IV",
+   "sections": [
+    {
+     "title": "Accuracy Optimization",
+     "subsections": [
+      "Low Effort: Prompt Refinement",
+      "Medium Effort: Changing How the Agent Works",
+      "High Effort: Model-Level Changes"
+     ]
+    },
+    {
+     "title": "Cost Optimization",
+     "subsections": [
+      "Match Model Size to Task Complexity",
+      "Cut Token Usage",
+      "Make Prompts Cache-Friendly",
+      "Batching",
+      "Distillation",
+      "Model Cascades",
+      "Routing"
+     ]
+    },
+    {
+     "title": "Closing: The Lifecycle Continues",
+     "subsections": [
+      "Choosing an Improvement Strategy",
+      "Next Steps"
+     ]
+    }
+   ]
+  }
+ ]
+}
