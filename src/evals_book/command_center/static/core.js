@@ -127,9 +127,28 @@ function modesOf(rows) {
   for (const r of rows) for (const x of r.modes) m.set(x, (m.get(x) || 0) + 1);
   return [...m].map(([mode, count]) => ({ mode, count })).sort((a, b) => b.count - a.count || a.mode.localeCompare(b.mode));
 }
+/* Trace sets and runs as the pages should see them. With fake labels on, every set that isn't the
+   made-up example swaps its real labels for the fake ones; the originals are left alone. */
+const faked = new WeakMap();
+CC.sets = () => CC.state.datasets.map((d) => {
+  const ann = CC.ui.fake && CC.state.fake?.annotations[d.path];
+  if (!ann) return d;
+  if (!faked.has(d)) faked.set(d, { ...d, annotations: ann, faked: true, real: d.annotations.length });
+  return faked.get(d);
+});
+CC.runs = () => [...(CC.ui.fake ? (CC.state.fake?.runs || []).filter((r) => r.config.traces === CC.dataset()?.path) : []), ...CC.state.runs];
+CC.setFake = (on) => CC.set({ fake: on, f: {}, run: null });
+/* Outcomes of repeated attempts by trace id, from the newest run of this set that has them. */
+CC.repeats = (ds) => {
+  const run = ds && CC.runs().find((r) => r.config.traces === ds.path && r.results.some((x) => "attempt" in x));
+  if (!run) return null;
+  const by = new Map();
+  for (const x of [...run.results].sort((a, b) => a.attempt - b.attempt)) if (typeof x.passed === "boolean") by.set(String(x.id), [...(by.get(String(x.id)) || []), x.passed]);
+  return by;
+};
 /* The set being worked on: the one picked in the top bar, else your newest private set, else the newest. */
 CC.dataset = () => {
-  const all = CC.state.datasets, pick = all.find((d) => d.path === CC.ui.ds);
+  const all = CC.sets(), pick = all.find((d) => d.path === CC.ui.ds);
   return pick || [...all].sort((a, b) => (b.private - a.private) || (!!b.demo - !!a.demo) || b.modified - a.modified)[0];
 };
 /* Where you are: the last chapter with ticks, notes, exercises or its own code. */
@@ -140,6 +159,7 @@ CC.place = () => {
 CC.next = (ds) => {
   if (!ds) return { text: "No traces yet. Generate a starting set; this makes about 32 paid model calls.", cmd: "uv run python chapters/ch03/generate_traces.py -n 30 --out data/raw/ch03_traces.jsonl" };
   if (ds.demo) return { text: "This is the made-up ferry example. Pick your own traces in the top bar, or drop a JSONL file on the page.", cmd: null };
+  if (ds.faked) return { text: "You're looking at fake labels. Turn them off to get back to your own and to your next step.", cmd: null };
   const k = tally(rowsOf(ds)), file = shq(ds.path), ann = shq(ds.annotations_path);
   if (k.todo) return { text: `${plural(k.todo, "trace")} left to label in ${ds.name}. Quit with q at any point; it resumes where you stopped.`, cmd: `uv run python chapters/ch03/annotate.py ${file}` };
   if (k.uncoded.length) return { text: `Every trace is labeled. ${plural(k.uncoded.length, "failure")} still ${k.uncoded.length === 1 ? "has" : "have"} no failure mode. Draft groupings with one paid model call, then edit them.`, cmd: `uv run python chapters/ch03/analyze.py ${ann} --suggest` };

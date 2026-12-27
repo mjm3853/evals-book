@@ -27,7 +27,7 @@ button{cursor:pointer;border:0;background:none;padding:0;text-align:start}
 #bar nav button:hover{opacity:1}#bar nav button[aria-current=page]{background:var(--keyink);color:var(--key);opacity:1}
 #bar .end{margin-inline-start:auto;display:flex;gap:14px;align-items:center;font-size:13px}
 #bar .find{border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:5px;padding:5px 10px}
-.live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--hot);margin-inline-end:7px}
+.live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-inline-end:7px}
 .live.off::before{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
 #notice:not(:empty){background:var(--hot);color:#0c0d0f;padding:8px 16px}
 
@@ -89,7 +89,7 @@ svg{display:block;width:100%;overflow:visible}svg text{fill:var(--dim);font:13px
 .ruler [role=button]{cursor:pointer}.ruler [role=button]:hover rect.hit{fill:color-mix(in srgb,var(--ink) 7%,transparent)}.ruler rect.hit{fill:transparent}
 .ruler text.ch{font-size:22px;font-weight:500;fill:var(--ink)}
 
-.split{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:1px;background:var(--line);min-height:calc(100dvh - 52px)}
+.split{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:1px;background:var(--line);min-height:calc(100dvh - var(--top,52px))}
 .split>*{background:var(--face);padding:16px}
 .toc{display:grid;gap:1px;align-content:start;padding:8px!important}
 .toc button{display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px 8px;padding:7px 8px;border-radius:5px}
@@ -104,7 +104,7 @@ svg{display:block;width:100%;overflow:visible}svg text{fill:var(--dim);font:13px
 .md ul,.md ol{padding-inline-start:20px}.md pre{margin:0;overflow-x:auto;background:var(--well);padding:9px;border-radius:5px}
 
 .desk{display:grid;grid-template-columns:230px minmax(260px,360px) minmax(0,1fr);gap:1px;background:var(--line)}
-.desk>*{background:var(--face);height:calc(100dvh - 52px);overflow-y:auto;padding:14px 16px}
+.desk>*{background:var(--face);height:calc(100dvh - var(--top,52px));overflow-y:auto;padding:14px 16px}
 .desk .list{padding:0}.list .head{position:sticky;top:0;background:var(--face);padding:12px 14px;border-block-end:1px solid var(--line);display:grid;gap:8px;z-index:1}
 .item{display:grid;gap:3px;width:100%;padding:9px 14px;border-block-end:1px solid var(--line)}.item:hover{background:var(--well)}
 .item[aria-current=true]{background:var(--key);color:var(--keyink)}.item[aria-current=true] .dim{color:inherit;opacity:.72}
@@ -136,3 +136,18 @@ body.drop{outline:4px solid var(--hot);outline-offset:-4px}
 @media(max-width:1180px){.panel{grid-column:span var(--m,6)}.desk{grid-template-columns:minmax(240px,320px) minmax(0,1fr)}.desk .facets{grid-column:1/-1;height:auto;display:flex;gap:6px 26px;overflow-x:auto}.facets .facet{flex:none;width:200px;margin:0}.desk .list,.desk .detail{height:calc(100dvh - 60px)}}
 @media(max-width:760px){.panel{grid-column:1/-1}.hero .top,.split,.lab,.desk{grid-template-columns:minmax(0,1fr)}.desk .list{height:auto;max-height:46dvh}.desk .detail{height:auto}.split{min-height:0}.toc{max-height:40dvh;overflow-y:auto}.gulf{grid-template-columns:minmax(0,1fr)}#bar nav{order:3;width:100%}button,select{min-height:36px}.strip button{min-height:0}.gulf svg{max-width:300px}#bar .end .live{display:none}}
 @media(prefers-reduced-motion:no-preference){.bars .t i,.ival b,.ival i{transition:width .25s,inset-inline-start .25s}}
+
+#bar .find[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#0c0d0f}
+#fakebar:not(:empty){display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;padding:6px 16px;background:var(--hot);color:#0c0d0f}
+#fakebar .btn{background:none;border-color:currentColor}
+#scene{display:block;width:100%;height:100%;cursor:grab;user-select:none}
+.space{display:grid;grid-template-columns:minmax(0,1fr) 350px;height:calc(100dvh - var(--top,50px))}
+.stage{position:relative;background:radial-gradient(circle at 50% 40%,var(--face),var(--well) 75%);overflow:hidden}
+.stage .over{position:absolute;inset:12px 14px auto;pointer-events:none}.stage .over.low{inset:auto 14px 12px;justify-content:space-between}
+.stage .over>.seg,.stage .over>.tag{pointer-events:auto}
+.stage .none{position:absolute;inset:0;place-content:center;justify-items:start;max-width:56ch;margin:auto;padding:70px 20px}
+.side{background:var(--face);border-inline-start:1px solid var(--line);padding:16px;overflow-y:auto;display:grid;gap:18px;align-content:start}
+.picked{background:var(--well);border-radius:6px;padding:12px}
+.panel .stage{flex:1;min-height:380px;margin:-4px -16px -16px}
+@media(max-width:900px){.space{grid-template-columns:minmax(0,1fr);height:auto}.space .stage{height:66vh}.stage .over.low>span{display:none}.side{border:0}}
+.side .bars{grid-template-columns:fit-content(52%) minmax(40px,1fr) auto}

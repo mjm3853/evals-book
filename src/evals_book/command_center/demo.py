@@ -11,6 +11,8 @@ from pathlib import Path
 
 from evals_book.data import write_jsonl
 
+from . import fake
+
 HERE = Path(__file__).parent
 RULES = (
     "Foot passengers $12, cars $38, bicycles free. Check-in closes 20 minutes before sailing. "
@@ -71,4 +73,11 @@ def write(root: Path) -> Path:
         rate = sum(r["passed"] for r in rows) / len(rows)
         (run / "summary.json").write_text(json.dumps({"n": len(rows), "judge_pass_rate": rate}))
         write_jsonl(rows, run / "results.jsonl")
+    config = {"traces": path, "repeats": "invented outcomes, no model was called"}
+    run = root / "runs" / "20261204-090000-repeats"
+    run.mkdir(parents=True)
+    _, rows = fake.labels(traces, path)
+    (run / "config.json").write_text(json.dumps(config))
+    (run / "summary.json").write_text(json.dumps({"attempts": fake.ATTEMPTS}))
+    write_jsonl(rows, run / "results.jsonl")
     return root

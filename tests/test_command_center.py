@@ -114,8 +114,21 @@ def test_demo_is_marked_and_labeled(repo, tmp_path):
     state = collect(repo, demo=demo.write(tmp_path / "demo"))
     ferry = next(d for d in state["datasets"] if d.get("demo"))
     assert len(ferry["traces"]) == 36 and len(ferry["annotations"]) == 32
-    judges = [r["judge"] for r in state["runs"] if r.get("demo")]
+    judges = [r["judge"] for r in state["runs"] if r.get("demo") and r["judge"]]
     assert len(judges) == 3 and all(j["corrected"] for j in judges)
+
+
+def test_fake_labels_stay_in_memory_and_apart(repo):
+    before = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()}
+    state = collect(repo)
+    assert {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()} == before
+    path = "data/raw/mine.jsonl"
+    mine = next(d for d in state["datasets"] if d["path"] == path)
+    assert mine["annotations"][0]["note"] == "wrong" and state["runs"] == []
+    assert all("fake" in m for a in state["fake"]["annotations"][path] for m in a["failure_modes"])
+    assert all(r["fake"] for r in state["fake"]["runs"])
+    assert collect(repo)["fake"] == state["fake"]
+    assert path not in collect(repo, include_private=False)["fake"]["annotations"]
 
 
 def test_server_reads_live_and_refuses_other_hosts(repo):
