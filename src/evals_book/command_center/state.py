@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from evals_book.metrics import agreement, bootstrap_corrected_pass_rate
+from evals_book.traces import read_traces
 
 from . import fake
 
@@ -123,12 +124,15 @@ def is_trace(row: dict[str, Any]) -> bool:
 
 
 def datasets(root: Path) -> list[dict[str, Any]]:
-    """Every JSONL file of traces under data/, with <name>.annotations.jsonl beside it if any."""
+    """Every file of traces under data/, with <name>.annotations.jsonl beside it if any.
+
+    A file can hold this repo's traces or spans in a standard format; see evals_book.traces.
+    """
     out = []
-    for path in sorted((root / "data").rglob("*.jsonl")):
-        if path.name.endswith(".annotations.jsonl"):
+    for path in sorted((root / "data").rglob("*.json*")):
+        if path.name.endswith(".annotations.jsonl") or path.suffix not in (".jsonl", ".json"):
             continue
-        rows, bad = read_rows(path)
+        rows, bad = read_traces(path)
         traces = [r for r in rows if is_trace(r)]
         if not traces:
             continue
@@ -298,7 +302,7 @@ def watched(root: Path) -> list[tuple[str, int, int]]:
     """Path, mtime and size of every file the page depends on."""
     out = []
     for sub, pattern in (
-        ("data", "*.jsonl"),
+        ("data", "*.json*"),
         ("runs", "*.json*"),
         ("chapters", "*"),
         ("research", "*.md"),

@@ -78,7 +78,7 @@ async function addFiles(files) {
     const next = { ...ds, annotations: rows.filter((a) => "id" in a && "passed" in a).map((a) => ({ id: String(a.id), passed: !!a.passed, note: txt(a.note), failure_modes: Array.isArray(a.failure_modes) ? a.failure_modes.map(String) : [] })) };
     CC.dropped = [...(CC.dropped || []).filter((d) => d.path !== ds.path), last = next];
   }
-  notice(missed ? "An annotations file needs its traces file: drop both together, with matching names." : last ? "" : "No traces found. Drop .jsonl files with one trace per line.");
+  notice(missed ? "An annotations file needs its traces file: drop both together, with matching names." : last ? "" : "No traces found. Drop .jsonl files with one trace per line. For OpenTelemetry or LangSmith exports, put the file in data/raw/ and pick it in the top bar.");
   if (last) { merge(); CC.set({ ds: last.path, trace: null, f: {} }); }
 }
 function merge() { if (CC.dropped) CC.state.datasets = [...CC.dropped, ...CC.state.datasets.filter((d) => !CC.dropped.some((x) => x.path === d.path))]; }

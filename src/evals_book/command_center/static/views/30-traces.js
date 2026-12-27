@@ -24,8 +24,9 @@
   const turn = (who, body, cls) => h("div", { class: "turn " + cls }, h("p", { class: "who" }, who), body);
 
   function detail(r, rows, list) {
-    const { id, tuple: tup, input, output, messages, ...rest } = r.t, at = list.indexOf(r), dims = Object.entries(r.tuple);
-    const near = dims.length ? rows.filter((x) => x !== r).map((x) => ({ x, same: dims.filter(([d, v]) => x.tuple[d] === v).length })).filter((x) => x.same >= Math.max(1, dims.length - 1)).sort((a, b) => b.same - a.same).slice(0, 8) : [];
+    const { id, tuple: tup, input, output, messages, ...others } = r.t, { steps, conversation } = others, rest = steps ? {} : others, at = list.indexOf(r), dims = Object.entries(r.tuple);
+    const talk = conversation ? rows.filter((x) => x.t.conversation === conversation) : [];
+    const near = dims.length && !steps ? rows.filter((x) => x !== r).map((x) => ({ x, same: dims.filter(([d, v]) => x.tuple[d] === v).length })).filter((x) => x.same >= Math.max(1, dims.length - 1)).sort((a, b) => b.same - a.same).slice(0, 8) : [];
     const verdicts = CC.runs().filter((x) => x.config.traces === CC.dataset().path).map((x) => ({ run: x, row: x.results.find((y) => String(y.id) === r.id) })).filter((x) => typeof x.row?.passed === "boolean");
     return h("div", { class: "stack", css: { gap: "14px" } },
       h("div", { class: "row spread" }, h("div", { class: "row" }, h("h2", { css: { "font-size": "24px" } }, r.id), V(r.verdict)), h("div", { class: "row tight" },
@@ -35,10 +36,14 @@
       r.a ? h("div", { class: "note stack tight " + r.verdict }, h("p", null, r.a.note || (r.a.passed ? "Passed, no note." : "Failed, no note.")), r.modes.length > 0 && h("div", { class: "row tight" }, r.modes.map((m) => h("button", { class: "tag", on: { click: () => CC.filter({ mode: m }) } }, human(m)))))
         : h("p", { class: "dim small" }, "Not labeled yet. The call is yours: run annotate.py and it will show up here."),
       CC.ui.raw ? h("pre", { class: "scroll", css: { margin: 0 } }, h("code", null, JSON.stringify(r.t, null, 2))) : [
+        steps && !input && !output && h("p", { class: "note plain" }, noText(r.t)),
         Array.isArray(messages) ? messages.map((m) => turn(txt(m?.role || "message"), [turnText(m?.content), m?.tool_calls && turnText(m.tool_calls)], m?.role === "user" ? "user" : m?.role === "assistant" ? "assistant" : "other")) : null,
-        input != null && turn("User", turnText(input), "user"), output != null && turn("Assistant", turnText(output), "assistant"),
+        input != null && (input || !steps) && turn("User", turnText(input), "user"),
+        steps && h("div", { class: "stack tight" }, h("div", { class: "row spread" }, h("h3", null, `${plural(steps.length, "step")}, ${took(r.t.ms)}`), waterKey(r.t)), waterfall(r.t, { open: (x) => CC.go("anatomy", { trace: r.id, step: x.id, allMsgs: false }) }), h("p", { class: "dim small" }, "Click a step to see what went in and what came out.")),
+        output != null && (output || !steps) && turn("Assistant", turnText(output), "assistant"),
         Object.entries(rest).map(([k, v]) => h("div", { class: "stack tight" }, h("h3", { class: "dim" }, human(k)), v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([a, b]) => h("p", { css: { "max-width": "76ch" } }, h("span", { class: "dim" }, human(a) + ": "), txt(b))) : turnText(typeof v === "string" ? v : txt(v))))],
       verdicts.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Judge verdicts"), verdicts.map((x) => h("div", { class: "row" }, h("span", { css: { "min-width": "110px" } }, x.run.name), V(x.row.passed ? "pass" : "fail"), r.a && h("span", { class: "dim small" }, x.row.passed === r.a.passed ? `agrees with ${CC.dataset().faked ? "the fake label" : "you"}` : `disagrees with ${CC.dataset().faked ? "the fake label" : "you"}`)))),
+      talk.length > 1 && h("div", { class: "stack tight" }, h("h3", null, "Same conversation"), talk.map((x) => h("button", { class: "near", "aria-current": String(x === r), on: { click: () => CC.openTrace(x.id) } }, V(x.verdict, x.id), h("span", { class: "small clip" + (x === r ? " dim" : "") }, x.input)))),
       near.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Closest traces by tuple"), near.map(({ x }) => h("button", { class: "near", on: { click: () => CC.openTrace(x.id) } }, V(x.verdict, x.id), h("span", { class: "small" }, h("span", { class: "dim" }, dims.filter(([d, v]) => x.tuple[d] !== v).map(([d]) => x.tuple[d]).join(", ") + " "), h("span", { class: "clip" }, x.input))))));
   }
 
@@ -68,7 +73,7 @@
           h("div", { class: "head" }, h("input", { type: "search", id: "q", placeholder: "Search text, notes, modes", "aria-label": "Search traces", value: f.q || "", on: { input: (e) => setF({ q: e.target.value || undefined }) } }),
             h("div", { class: "row spread small" }, h("span", null, `${list.length} of ${rows.length}${ds.total > rows.length ? ` (first ${rows.length} of ${ds.total} loaded)` : ""}`), active ? link("Clear filters", () => CC.set({ f: {} })) : h("span", { class: "dim" }, "j and k to move, / to search")),
             ds.bad_lines > 0 && h("p", { class: "small" }, `${plural(ds.bad_lines, "line")} could not be read as JSON.`)),
-          list.slice(0, cap).map((r) => h("button", { class: "item", "aria-current": String(r === cur), on: { click: () => CC.set({ trace: r.id }) } }, h("span", { class: "row spread small" }, V(r.verdict, r.id), h("span", { class: "dim" }, r.modes.map(human).join(", "))), h("span", { class: "clip" }, r.input))),
+          list.slice(0, cap).map((r) => h("button", { class: "item", "aria-current": String(r === cur), on: { click: () => CC.set({ trace: r.id }) } }, h("span", { class: "row spread small" }, V(r.verdict, r.id), h("span", { class: "dim" }, r.modes.map(human).join(", "))), h("span", { class: "clip" + (r.input ? "" : " dim") }, r.input || "No text recorded"))),
           list.length > cap && h("div", { class: "pad" }, h("button", { class: "btn", id: "more", on: { click: () => CC.set({ cap: cap + 200 }) } }, `Show ${Math.min(200, list.length - cap)} more`)),
           !list.length && h("p", { class: "pad dim" }, "No trace matches these filters.")),
         h("div", { class: "detail", "data-keep": "detail" }, cur ? detail(cur, rows, list) : h("p", { class: "dim" }, "Clear a filter to see traces again.")));
