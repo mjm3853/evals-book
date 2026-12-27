@@ -15,7 +15,7 @@ next to `annotate.py`.
 | Overview | Everything below, for the chapter you're in |
 | Book | Section ticks, notes and exercise log in `chapters/chNN/notes.md` |
 | Traces | Every JSONL file of traces under `data/`, and `<name>.annotations.jsonl` beside it |
-| Space | The picked trace set in 3D: every combination as a tower, paths to each outcome, look-alikes, and repeated attempts |
+| Space | The picked trace set in 3D: every combination as a tower, paths to each outcome, set against set, look-alikes, and repeated attempts |
 | Insights | Pass rate, failure modes, coverage and failures by dimension, for the picked trace set |
 | Judges | Runs whose judge verdicts can be compared with human labels, and a judge lab |
 | Concepts | `concepts.json` here, linked to the book's section titles |
@@ -34,6 +34,9 @@ next to `annotate.py`.
 - **Repeated attempts:** run the app several times on the same traces, judge each output, and log
   rows with `id`, `attempt` (1, 2, 3...) and `passed`, with `"traces"` in the config as above. The
   Repeats view in Space then shows which traces are steady and which are a coin flip.
+  Log a second such run with another model or prompt in its config and the two sit side by side.
+- **Comparing trace sets:** sets with the same dimensions can be laid over each other in Space. They
+  are matched by combination, never by `id`, because ids restart in every generated set.
 
 ## Fake labels
 

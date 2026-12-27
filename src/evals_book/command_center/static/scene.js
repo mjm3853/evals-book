@@ -1,9 +1,9 @@
 /* One 3D scene, drawn on a canvas and reused by every page that shows it. A trace is one body with a
    stable id, so when the layout changes it flies to its new place instead of being redrawn.
    A layout is plain data in world units (y is up); see views/35-space.js for four of them:
-     bodies {id, p, r, kind: pass|fail|todo, tip, level}    lines {pts, color, w, a, id, level}
-     faces {pts, color, a, stroke, level, ids}                 labels(cam) -> [{p, text, strong, hit}]
-     box [min, max]   cam {yaw, pitch}   pad {x, top, bottom} in pixels, room for labels
+     bodies {id, p, r, kind: pass|fail|todo, tip, level, ring}    lines {pts, color, w, a, id, level}
+     faces {pts, color, a, stroke, w, dash, level, ids}                 labels(cam) -> [{p, text, strong, hit}]
+     box [min, max]   cam {yaw, pitch}   steep (highest pitch)   pad {x, top, bottom} in pixels, room for labels
    Levels are drawn from the bottom up; inside a level, far things come first. */
 "use strict";
 CC.scene = (() => {
@@ -59,7 +59,6 @@ CC.scene = (() => {
     if (!el.isConnected || !W) return;
     const age = still.matches ? LAST * 9 : t - born, fade = ease((age - 350) / 700);
     if (camTo) { const k = still.matches ? 1 : ease((t - camTo.t) / LAST); for (const a of ["yaw", "pitch", "zoom"]) cam[a] = mix(camTo.from[a], camTo.to[a], k); if (k >= 1) camTo = null; }
-    if (opts.spin && !drag && !camTo && !still.matches) cam.yaw += 0.0022;
     aim();
     g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); g.clearRect(0, 0, W, H);
     const items = [], n = spec.bodies.length;
@@ -74,19 +73,20 @@ CC.scene = (() => {
     spots = [];
     for (const it of items) {
       const { f, l, b } = it;
-      if (f) { trace(f.pts.map(project)); g.closePath(); g.globalAlpha = fade * (f.ids?.length && opts.off && f.ids.every(opts.off) ? 0.3 : 1); if (f.a) { g.fillStyle = rgb(colors[f.color], f.a); g.fill(); } if (f.stroke) { g.strokeStyle = rgb(colors[f.stroke]); g.lineWidth = 1; g.stroke(); } }
+      if (f) { trace(f.pts.map(project)); g.closePath(); g.globalAlpha = fade * (f.ids?.length && opts.off && f.ids.every(opts.off) ? 0.3 : 1); if (f.a) { g.fillStyle = rgb(colors[f.color], f.a); g.fill(); } if (f.stroke) { g.strokeStyle = rgb(colors[f.stroke]); g.lineWidth = f.w || 1; g.setLineDash(f.dash || []); g.stroke(); g.setLineDash([]); } }
       else if (l) { const off = l.id != null && opts.off?.(l.id), on = l.id != null && (l.id === opts.current || l.id === hover?.id); g.globalAlpha = fade * (off ? 0.06 : on ? 1 : l.a ?? 1); g.strokeStyle = rgb(colors[l.color]); g.lineWidth = (l.w || 1) + (on ? 1.5 : 0); g.lineJoin = "round"; trace(it.pts); g.stroke(); }
       else {
         const off = opts.off?.(b.id), r = it.r * it.q[3];
         g.globalAlpha = off ? 0.13 : 1;
         if (b.kind === "fail") g.drawImage(ball("hot"), it.q[0] - r * 1.15, it.q[1] - r * 1.15, r * 2.3, r * 2.3); else block(it.p, it.r, colors.ok, b.kind === "todo");
+        if (b.ring && !off) { g.beginPath(); g.arc(it.q[0], it.q[1], r * 1.5 + 2, 0, 7); g.strokeStyle = rgb(colors.ink); g.lineWidth = 1.5; g.setLineDash([3, 3]); g.stroke(); g.setLineDash([]); }
         if (!off) spots.push({ id: b.id, b, x: it.q[0], y: it.q[1], r: Math.max(9, r * 1.4) });
       }
     }
     g.globalAlpha = 1;
     for (const id of uniq([opts.current, hover?.id])) { const q = spots.find((x) => x.id === id); if (q) { g.beginPath(); g.arc(q.x, q.y, q.r + 4, 0, 7); g.strokeStyle = rgb(colors.ink); g.lineWidth = 2; g.stroke(); } }
     words(fade);
-    if (age < LAST + 300 || camTo || (opts.spin && !still.matches)) ask();
+    if (age < LAST + 300 || camTo) ask();
   }
   function words(fade) {
     const taken = []; g.globalAlpha = fade; g.textBaseline = "middle"; g.lineJoin = "round";
@@ -115,7 +115,7 @@ CC.scene = (() => {
     const r = el.getBoundingClientRect(), at = q.box ? [q.box[0], q.box[1], q.box[2] - q.box[0], 18] : [q.x - q.r, q.y - q.r, q.r * 2, q.r * 2];
     showTip({ dataset: { tip }, getBoundingClientRect: () => new DOMRect(r.left + at[0], r.top + at[1], at[2], at[3]) });
   }
-  const tilt = (dy) => { cam.pitch = Math.max(0.08, Math.min(1.45, cam.pitch + dy)); };
+  const tilt = (dy) => { cam.pitch = Math.max(0.08, Math.min(spec.steep || 1.45, cam.pitch + dy)); };
   el.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, far: 0 }; el.setPointerCapture(e.pointerId); });
   el.addEventListener("pointermove", (e) => {
     if (!drag) return over(find(e));

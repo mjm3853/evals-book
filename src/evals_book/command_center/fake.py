@@ -50,6 +50,12 @@ def labels(traces: list[dict[str, Any]], seed: str) -> tuple[list[dict], list[di
     return annotations, repeats
 
 
+def second_prompt(repeats: list[dict], seed: str) -> list[dict]:
+    """The same repeats under a made-up second prompt that rescues some of the fails."""
+    rng = _rng(seed, "prompt B")
+    return [{**r, "passed": r["passed"] or rng.random() < 0.35} for r in repeats]
+
+
 def judge_rows(annotations: list[dict], seed: str) -> list[dict]:
     """Verdicts of a made-up judge that agrees with the fake labels about 85% of the time, plus
     verdicts on made-up unlabeled traces."""
