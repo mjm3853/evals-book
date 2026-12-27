@@ -26,7 +26,7 @@
   function detail(r, rows, list) {
     const { id, tuple: tup, input, output, messages, ...rest } = r.t, at = list.indexOf(r), dims = Object.entries(r.tuple);
     const near = dims.length ? rows.filter((x) => x !== r).map((x) => ({ x, same: dims.filter(([d, v]) => x.tuple[d] === v).length })).filter((x) => x.same >= Math.max(1, dims.length - 1)).sort((a, b) => b.same - a.same).slice(0, 8) : [];
-    const verdicts = CC.state.runs.filter((x) => x.config.traces === CC.dataset().path).map((x) => ({ run: x, row: x.results.find((y) => String(y.id) === r.id) })).filter((x) => typeof x.row?.passed === "boolean");
+    const verdicts = CC.runs().filter((x) => x.config.traces === CC.dataset().path).map((x) => ({ run: x, row: x.results.find((y) => String(y.id) === r.id) })).filter((x) => typeof x.row?.passed === "boolean");
     return h("div", { class: "stack", css: { gap: "14px" } },
       h("div", { class: "row spread" }, h("div", { class: "row" }, h("h2", { css: { "font-size": "24px" } }, r.id), V(r.verdict)), h("div", { class: "row tight" },
         h("button", { class: "btn", id: "raw", "aria-pressed": String(!!CC.ui.raw), on: { click: () => CC.set({ raw: !CC.ui.raw }) } }, "Raw"),
@@ -38,7 +38,7 @@
         Array.isArray(messages) ? messages.map((m) => turn(txt(m?.role || "message"), [turnText(m?.content), m?.tool_calls && turnText(m.tool_calls)], m?.role === "user" ? "user" : m?.role === "assistant" ? "assistant" : "other")) : null,
         input != null && turn("User", turnText(input), "user"), output != null && turn("Assistant", turnText(output), "assistant"),
         Object.entries(rest).map(([k, v]) => h("div", { class: "stack tight" }, h("h3", { class: "dim" }, human(k)), v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([a, b]) => h("p", { css: { "max-width": "76ch" } }, h("span", { class: "dim" }, human(a) + ": "), txt(b))) : turnText(typeof v === "string" ? v : txt(v))))],
-      verdicts.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Judge verdicts"), verdicts.map((x) => h("div", { class: "row" }, h("span", { css: { "min-width": "110px" } }, x.run.name), V(x.row.passed ? "pass" : "fail"), r.a && h("span", { class: "dim small" }, x.row.passed === r.a.passed ? "agrees with you" : "disagrees with you")))),
+      verdicts.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Judge verdicts"), verdicts.map((x) => h("div", { class: "row" }, h("span", { css: { "min-width": "110px" } }, x.run.name), V(x.row.passed ? "pass" : "fail"), r.a && h("span", { class: "dim small" }, x.row.passed === r.a.passed ? `agrees with ${CC.dataset().faked ? "the fake label" : "you"}` : `disagrees with ${CC.dataset().faked ? "the fake label" : "you"}`)))),
       near.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Closest traces by tuple"), near.map(({ x }) => h("button", { class: "near", on: { click: () => CC.openTrace(x.id) } }, V(x.verdict, x.id), h("span", { class: "small" }, h("span", { class: "dim" }, dims.filter(([d, v]) => x.tuple[d] !== v).map(([d]) => x.tuple[d]).join(", ") + " "), h("span", { class: "clip" }, x.input))))));
   }
 

@@ -15,6 +15,8 @@ from typing import Any
 
 from evals_book.metrics import agreement, bootstrap_corrected_pass_rate
 
+from . import fake
+
 HERE = Path(__file__).parent
 MAX_TRACES = 2000
 MAX_RESULTS = 1000
@@ -167,7 +169,11 @@ def judge_check(rows: list[dict], human: dict[str, bool]) -> dict[str, Any] | No
 
     A row's human label is its own ``human_passed`` if present, else the annotation with the
     same id in the traces file named by the run's config. Rows without one count as unlabeled.
+    Rows with an ``attempt`` are repeats of the app, each with its own output, so a label of the
+    original output doesn't apply to them.
     """
+    if any("attempt" in r for r in rows):
+        return None
     labeled, unlabeled = [], []
     for r in rows:
         if not isinstance(r.get("passed"), bool):
@@ -223,6 +229,33 @@ def runs(root: Path, sets: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+def fake_layer(sets: list[dict[str, Any]]) -> dict[str, Any]:
+    """Fake annotations by traces path, and fake runs to go with them. See fake.py."""
+    annotations, fake_runs = {}, []
+    for d in sets:
+        annotations[d["path"]], repeats = fake.labels(d["traces"], d["path"])
+        human = {a["id"]: a["passed"] for a in annotations[d["path"]]}
+        for name, rows in (
+            ("fake judge", fake.judge_rows(annotations[d["path"]], d["path"])),
+            ("fake repeats", repeats),
+        ):
+            fake_runs.append(
+                {
+                    "path": f"fake/{name}/{d['path']}",
+                    "name": f"{name}, {d['name']}",
+                    "when": None,
+                    "config": {"traces": d["path"], "made up": "no model was called"},
+                    "summary": {"pass_rate": sum(r["passed"] for r in rows) / max(1, len(rows))},
+                    "results": rows,
+                    "n_results": len(rows),
+                    "bad_lines": 0,
+                    "judge": judge_check(rows, human),
+                    "fake": True,
+                }
+            )
+    return {"annotations": annotations, "runs": fake_runs}
 
 
 def front_matter(text: str) -> tuple[dict[str, str], str]:
@@ -293,6 +326,7 @@ def collect(root: Path, include_private: bool = True, demo: Path | None = None) 
     if not include_private:
         sets = [d for d in sets if not d["private"]]
         run_list = []
+    fakes = fake_layer(sets)
     if demo:
         demo_sets = datasets(demo)
         demo_runs = runs(demo, demo_sets)
@@ -308,6 +342,7 @@ def collect(root: Path, include_private: bool = True, demo: Path | None = None) 
             "dimensions": dims if isinstance(dims, dict) else {},
             "datasets": sets,
             "runs": run_list,
+            "fake": fakes,
             "research": research(root),
         }
     )

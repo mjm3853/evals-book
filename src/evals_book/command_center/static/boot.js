@@ -1,14 +1,18 @@
 /* Top bar, search palette, file drop, and live refresh. Loaded last. */
 "use strict";
 CC.header = () => {
-  const ds = CC.dataset(), all = CC.state.datasets;
+  const ds = CC.dataset(), all = CC.sets();
   document.getElementById("bar").replaceChildren(
     h("strong", null, "Evals command center"),
     h("nav", { "aria-label": "Pages" }, CC.views.map((v) => h("button", { id: "nav-" + v.id, "aria-current": v.id === CC.ui.view ? "page" : null, on: { click: () => CC.go(v.id) } }, v.name))),
     h("div", { class: "end" },
       all.length > 0 && h("select", { id: "ds", "aria-label": "Trace set", on: { change: (e) => CC.set({ ds: e.target.value, trace: null, f: {} }) } }, all.map((d) => h("option", { value: d.path, selected: d === ds }, d.demo ? "Made-up example: ferry" : d.name))),
+      (CC.ui.fake || !ds?.demo) && h("button", { class: "find", id: "fake-on", "aria-pressed": String(!!CC.ui.fake), tip: "Random labels for trying the charts. Nothing is saved to your files.", on: { click: () => CC.setFake(!CC.ui.fake) } }, "Fake labels"),
       h("button", { class: "find", on: { click: openPalette } }, "Search"),
       h("span", { class: "live" + (CC.live ? "" : " off"), tip: CC.live ? "Reading your repo. The page updates when a file changes." : "A saved copy. Drop a traces file and its annotations file anywhere on the page to look at your own; they stay in this browser tab." }, CC.live ? "Live" : "Saved copy")));
+  const hidden = ds?.real, bar = document.getElementById("fakebar");
+  bar.replaceChildren(...(ds?.faked ? [h("span", null, `Fake labels: random, not based on the traces, and not saved anywhere.${hidden ? ` Your ${plural(hidden, "real label")} ${hidden === 1 ? "is" : "are"} hidden while this is on.` : ""}`), h("button", { class: "btn", on: { click: () => CC.setFake(false) } }, "Turn off")] : []));
+  document.body.style.setProperty("--top", document.getElementById("bar").offsetHeight + bar.offsetHeight + "px");
   const nav = document.querySelector("#bar nav"), tab = nav.querySelector("[aria-current]");
   if (tab) nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
 };
@@ -26,7 +30,7 @@ function openPalette() {
     ...CC.state.research.topics.map((t) => ["Research", t.title, () => CC.go("research", { topic: t.slug, report: false }), t.summary + t.report]),
     ...modesOf(rowsOf(ds)).map((m) => ["Failure", human(m.mode), () => CC.filter({ mode: m.mode })]),
     ...rowsOf(ds).map((r) => ["Trace", `${r.id}  ${r.input}`, () => CC.openTrace(r.id), r.hay]),
-    ...CC.state.runs.map((r) => ["Run", `${r.name}  ${when(r.when)}`, () => CC.go("runs", { run: r.path })]),
+    ...CC.runs().map((r) => ["Run", `${r.name}  ${when(r.when)}`, () => CC.go("runs", { run: r.path })]),
   ].map(([kind, label, go, more = ""]) => ({ kind, label, go, l: label.toLowerCase(), hay: (label + " " + more).toLowerCase() }));
   const pick = (x) => { pal.close(); x?.go(); };
   const draw = () => {

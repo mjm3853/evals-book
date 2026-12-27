@@ -29,7 +29,7 @@ CSP = (
 def scripts() -> list[str]:
     """Load order: core first, then every file in views/ by name, then the boot script."""
     views = sorted(p.relative_to(STATIC).as_posix() for p in (STATIC / "views").glob("*.js"))
-    return ["core.js", "charts.js", *views, "boot.js"]
+    return ["core.js", "charts.js", "scene.js", *views, "boot.js"]
 
 
 def page() -> str:

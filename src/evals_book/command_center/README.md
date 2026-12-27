@@ -15,6 +15,7 @@ next to `annotate.py`.
 | Overview | Everything below, for the chapter you're in |
 | Book | Section ticks, notes and exercise log in `chapters/chNN/notes.md` |
 | Traces | Every JSONL file of traces under `data/`, and `<name>.annotations.jsonl` beside it |
+| Space | The picked trace set in 3D: every combination as a tower, paths to each outcome, look-alikes, and repeated attempts |
 | Insights | Pass rate, failure modes, coverage and failures by dimension, for the picked trace set |
 | Judges | Runs whose judge verdicts can be compared with human labels, and a judge lab |
 | Concepts | `concepts.json` here, linked to the book's section titles |
@@ -30,6 +31,16 @@ next to `annotate.py`.
   config and use the same trace `id`s you annotated. Rows with no human label are used to estimate
   the corrected success rate.
 
+- **Repeated attempts:** run the app several times on the same traces, judge each output, and log
+  rows with `id`, `attempt` (1, 2, 3...) and `passed`, with `"traces"` in the config as above. The
+  Repeats view in Space then shows which traces are steady and which are a coin flip.
+
+## Fake labels
+
+The "Fake labels" button in the top bar fills the charts with random labels, a random judge and
+random repeats, so you can see how a page works before you have labeled anything. They are made in
+memory (`fake.py`), are never written to disk, and hide your real labels while they are on.
+
 ## Adding a page
 
 Add a file to `static/views/`. Files load in name order, which is also the order of the tabs:
@@ -44,7 +55,8 @@ CC.view({ id: "retrieval", name: "Retrieval", render() {
 ```
 
 `core.js` has the helpers (`h`, `panel`, `grid`, `Stats`, filters) and `charts.js` the charts
-(`bars`, `heat`, `curve`, `strip`, `interval`). Always build elements with `h()`, which treats
+(`bars`, `heat`, `curve`, `strip`, `interval`). `scene.js` draws 3D layouts described as plain data;
+`views/35-space.js` has four to copy from. Always build elements with `h()`, which treats
 trace text as text, never as HTML. Pages for chapters 6 to 12 are left for you to add.
 
 ## Sharing a copy
