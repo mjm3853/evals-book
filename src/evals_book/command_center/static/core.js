@@ -138,14 +138,12 @@ CC.sets = () => CC.state.datasets.map((d) => {
 });
 CC.runs = () => [...(CC.ui.fake ? (CC.state.fake?.runs || []).filter((r) => r.config.traces === CC.dataset()?.path) : []), ...CC.state.runs];
 CC.setFake = (on) => CC.set({ fake: on, f: {}, run: null });
-/* Outcomes of repeated attempts by trace id, from the newest run of this set that has them. */
-CC.repeats = (ds) => {
-  const run = ds && CC.runs().find((r) => r.config.traces === ds.path && r.results.some((x) => "attempt" in x));
-  if (!run) return null;
+/* Every run of this set with repeated attempts, newest first, each with its outcomes by trace id. */
+CC.allRepeats = (ds) => (ds ? CC.runs() : []).filter((r) => r.config.traces === ds.path && r.results.some((x) => "attempt" in x)).map((run) => {
   const by = new Map();
-  for (const x of [...run.results].sort((a, b) => a.attempt - b.attempt)) if (typeof x.passed === "boolean") by.set(String(x.id), [...(by.get(String(x.id)) || []), x.passed]);
-  return by;
-};
+  for (const x of run.results) if (typeof x.passed === "boolean") by.set(String(x.id), [...(by.get(String(x.id)) || []), x.passed]);
+  return { run, by };
+}).filter((x) => rowsOf(ds).some((r) => x.by.has(r.id)));
 /* The set being worked on: the one picked in the top bar, else your newest private set, else the newest. */
 CC.dataset = () => {
   const all = CC.sets(), pick = all.find((d) => d.path === CC.ui.ds);

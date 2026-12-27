@@ -237,16 +237,17 @@ def fake_layer(sets: list[dict[str, Any]]) -> dict[str, Any]:
     for d in sets:
         annotations[d["path"]], repeats = fake.labels(d["traces"], d["path"])
         human = {a["id"]: a["passed"] for a in annotations[d["path"]]}
-        for name, rows in (
-            ("fake judge", fake.judge_rows(annotations[d["path"]], d["path"])),
-            ("fake repeats", repeats),
+        for name, rows, extra in (
+            ("fake judge", fake.judge_rows(annotations[d["path"]], d["path"]), {}),
+            ("fake repeats B", fake.second_prompt(repeats, d["path"]), {"prompt": "B (fake)"}),
+            ("fake repeats A", repeats, {"prompt": "A (fake)"}),
         ):
             fake_runs.append(
                 {
                     "path": f"fake/{name}/{d['path']}",
                     "name": f"{name}, {d['name']}",
                     "when": None,
-                    "config": {"traces": d["path"], "made up": "no model was called"},
+                    "config": {"traces": d["path"], "made up": "no model was called", **extra},
                     "summary": {"pass_rate": sum(r["passed"] for r in rows) / max(1, len(rows))},
                     "results": rows,
                     "n_results": len(rows),
