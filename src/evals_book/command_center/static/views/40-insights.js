@@ -17,9 +17,10 @@
     return o.length ? o.filter((x) => n[x] > 1).length / o.length : 0;
   };
   /* Reply length as one dot per trace, a row per label. */
-  const lengths = (rows) => chart(150, "Reply length by label", (w) => {
+  const lengths = (rows) => chart(36 + 38 * new Set(rows.map((r) => r.verdict)).size, "Reply length by label", (w) => {
     const L = 84, R = 12, max = Math.max(10, ...rows.map((r) => r.output.length)), X = (n) => L + n / max * (w - L - R), kinds = ["pass", "fail", "todo"].filter((v) => rows.some((r) => r.verdict === v));
-    return [s("line", { x1: L, x2: w - R, y1: 122, y2: 122, stroke: "var(--axis)" }), [0, 0.5, 1].map((t) => s("text", { x: X(max * t), y: 140, "text-anchor": t ? (t === 1 ? "end" : "middle") : "start" }, Math.round(max * t).toLocaleString() + (t === 1 ? " characters" : ""))),
+    const base = 8 + kinds.length * 38;
+    return [s("line", { x1: L, x2: w - R, y1: base, y2: base, stroke: "var(--axis)" }), [0, 0.5, 1].map((t) => s("text", { x: X(max * t), y: base + 18, "text-anchor": t ? (t === 1 ? "end" : "middle") : "start" }, Math.round(max * t).toLocaleString() + (t === 1 ? " characters" : ""))),
       kinds.map((v, i) => { const y = 20 + i * 38, mine = rows.filter((r) => r.verdict === v), mid = mine.map((r) => r.output.length).sort((a, b) => a - b)[Math.floor(mine.length / 2)];
         return [s("text", { x: 0, y: y + 5 }, verdictWord[v]), s("line", { x1: X(mid), x2: X(mid), y1: y - 14, y2: y + 14, stroke: "var(--ink)", "stroke-width": 2, tip: `Median ${mid} characters` }),
           mine.map((r, j) => s("circle", { cx: X(r.output.length), cy: y + (j % 3 - 1) * 7, r: 4.5, fill: v === "pass" ? "var(--ok)" : v === "fail" ? "var(--hot)" : "var(--face)", stroke: v === "todo" ? "var(--dim)" : "var(--face)", "stroke-width": 1.5, css: { cursor: "pointer" }, tip: `${r.id}: ${r.output.length} characters\n${r.input.slice(0, 90)}`, on: { click: () => CC.openTrace(r.id) } }))]; })];

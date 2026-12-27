@@ -39,7 +39,7 @@
         input != null && turn("User", turnText(input), "user"), output != null && turn("Assistant", turnText(output), "assistant"),
         Object.entries(rest).map(([k, v]) => h("div", { class: "stack tight" }, h("h3", { class: "dim" }, human(k)), v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([a, b]) => h("p", { css: { "max-width": "76ch" } }, h("span", { class: "dim" }, human(a) + ": "), txt(b))) : turnText(typeof v === "string" ? v : txt(v))))],
       verdicts.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Judge verdicts"), verdicts.map((x) => h("div", { class: "row" }, h("span", { css: { "min-width": "110px" } }, x.run.name), V(x.row.passed ? "pass" : "fail"), r.a && h("span", { class: "dim small" }, x.row.passed === r.a.passed ? "agrees with you" : "disagrees with you")))),
-      near.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Closest traces by tuple"), near.map(({ x }) => h("button", { class: "row", css: { "flex-wrap": "nowrap", "align-items": "start" }, on: { click: () => CC.openTrace(x.id) } }, V(x.verdict, x.id), h("span", { class: "small" }, h("span", { class: "dim" }, dims.filter(([d, v]) => x.tuple[d] !== v).map(([d]) => x.tuple[d]).join(", ") + " "), h("span", { class: "clip" }, x.input))))));
+      near.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Closest traces by tuple"), near.map(({ x }) => h("button", { class: "near", on: { click: () => CC.openTrace(x.id) } }, V(x.verdict, x.id), h("span", { class: "small" }, h("span", { class: "dim" }, dims.filter(([d, v]) => x.tuple[d] !== v).map(([d]) => x.tuple[d]).join(", ") + " "), h("span", { class: "clip" }, x.input))))));
   }
 
   function move(step) {

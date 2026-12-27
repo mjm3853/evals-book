@@ -35,9 +35,10 @@ const when = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleDa
    `join` treats single line breaks as spaces (files in the repo); otherwise they are kept (replies).
    `open(href)` may return a click handler for a relative link; without one the label is plain text. */
 function inline(text, o = {}) {
-  return text.split(/(\*\*.+?\*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/).map((p) => {
+  return text.split(/(\*\*.+?\*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|\*[^\s*](?:[^*\n]*[^\s*])?\*|(?<!\w)_[^\s_](?:[^_\n]*[^\s_])?_(?!\w))/).map((p) => {
     if (/^\*\*.+\*\*$/.test(p)) return h("strong", null, inline(p.slice(2, -2), o));
     if (/^`.+`$/.test(p)) return h("code", null, p.slice(1, -1));
+    if (/^(\*[^*]+\*|_[^_]+_)$/.test(p)) return h("em", null, inline(p.slice(1, -1), o));
     const m = p.match(/^\[(.+)\]\((.+)\)$/);
     if (!m) return p;
     if (/^https?:\/\//.test(m[2])) return h("a", { href: m[2], rel: "noreferrer" }, m[1]);
