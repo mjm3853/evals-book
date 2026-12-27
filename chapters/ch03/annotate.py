@@ -14,7 +14,7 @@ import textwrap
 from pathlib import Path
 
 from evals_book.annotation import known_modes, load_annotations, pending, save_annotations
-from evals_book.data import read_jsonl
+from evals_book.traces import outline, read_traces
 
 SHOWN_FIRST = ("input", "output")
 
@@ -25,6 +25,9 @@ def show(trace: dict, idx: int, total: int) -> None:
     for key in SHOWN_FIRST:
         if key in trace:
             print(f"\n--- {key} ---\n{textwrap.fill(str(trace[key]), 100)}")
+    if trace.get("steps"):
+        print(f"\n--- steps ---\n{outline(trace)}")
+        return
     rest = {k: v for k, v in trace.items() if k not in (*SHOWN_FIRST, "id")}
     if rest:
         print(f"\n--- other fields ---\n{json.dumps(rest, indent=2, ensure_ascii=False)}")
@@ -52,7 +55,7 @@ def main() -> None:
     args = ap.parse_args()
     out = args.out or args.traces.with_suffix(".annotations.jsonl")
 
-    traces = read_jsonl(args.traces)
+    traces, _ = read_traces(args.traces)
     annotations = load_annotations(out)
     todo = pending(traces, annotations)
     print(f"{len(annotations)} annotated, {len(todo)} to go. Writing to {out}")

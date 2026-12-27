@@ -14,7 +14,8 @@ next to `annotate.py`.
 |---|---|
 | Overview | Everything below, for the chapter you're in |
 | Book | Section ticks, notes and exercise log in `chapters/chNN/notes.md` |
-| Traces | Every JSONL file of traces under `data/`, and `<name>.annotations.jsonl` beside it |
+| Traces | Every file of traces under `data/`, and `<name>.annotations.jsonl` beside it |
+| Anatomy | Any trace recorded as steps: what ran when, what each step held, and what OpenTelemetry, OpenInference and LangSmith call it |
 | Space | The picked trace set in 3D: every combination as a tower, paths to each outcome, set against set, look-alikes, and repeated attempts |
 | Insights | Pass rate, failure modes, coverage and failures by dimension, for the picked trace set |
 | Judges | Runs whose judge verdicts can be compared with human labels, and a judge lab |
@@ -26,6 +27,9 @@ next to `annotate.py`.
 
 - **Traces:** one JSON object per line with `input`, `output` or `messages`. `id` and `tuple` are
   optional but make the page more useful.
+- **Standard traces:** OpenTelemetry, OpenInference and LangSmith exports work as they are. Put the
+  file in `data/raw/`; `data/standard/README.md` says how to make one. Each trace gets `path`, `steps`
+  and `model` as dimensions, read off its steps, so filters, Insights and Space work on it too.
 - **Judge runs:** rows in `results.jsonl` with `passed` (the judge's verdict). For the human label,
   either put `human_passed` on the row, or put `"traces": "data/raw/<file>.jsonl"` in the run's
   config and use the same trace `id`s you annotated. Rows with no human label are used to estimate

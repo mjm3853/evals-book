@@ -115,7 +115,7 @@ svg{display:block;width:100%;overflow:visible}svg text{fill:var(--dim);font:13px
 .turn{border-radius:8px;padding:12px 14px;max-width:76ch;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
 .turn.user{background:var(--well)}.turn.assistant{border:1px solid var(--axis)}.turn.other{border:1px dashed var(--axis);font-size:14px}
 .turn>p.who{font-size:13px;color:var(--dim);margin-block-end:4px}
-.near{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:start}
+.near{display:grid;grid-template-columns:minmax(76px,max-content) minmax(0,1fr);gap:10px;align-items:start}
 .note{border-inline-start:0;background:color-mix(in srgb,var(--hot) 14%,var(--face));border-radius:8px;padding:10px 14px;max-width:76ch}.note.pass{background:color-mix(in srgb,var(--ok) 13%,var(--face))}
 mark{background:color-mix(in srgb,var(--hot) 40%,transparent);color:inherit;border-radius:2px}
 
@@ -151,3 +151,23 @@ body.drop{outline:4px solid var(--hot);outline-offset:-4px}
 .panel .stage{flex:1;min-height:380px;margin:-4px -16px -16px}
 @media(max-width:900px){.space{grid-template-columns:minmax(0,1fr);height:auto}.space .stage{height:66vh}.stage .over.low>span{display:none}.side{border:0}}
 .side .bars{grid-template-columns:fit-content(52%) minmax(40px,1fr) auto}
+
+.water{display:grid;grid-template-columns:minmax(110px,max-content) minmax(0,1fr) auto;gap:1px 12px;align-items:center}
+.water>button,.water>.axis{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;padding:5px 8px;border-radius:4px}
+.water>p{grid-column:1/-1}.water>button:hover{background:var(--well)}.water>button[aria-current=true]{background:var(--key);color:var(--keyink)}
+.water .axis{color:var(--dim);font-size:13px;padding-block:0}.water .ticks{display:flex;justify-content:space-between}
+.water .nm{padding-inline-start:calc(var(--d)*14px);overflow-wrap:anywhere;max-width:230px}.water .ms{font-size:13px;min-width:56px;text-align:end}
+.water .lane{position:relative;height:16px;background:linear-gradient(var(--axis),var(--axis)) 0 50%/100% 1px no-repeat}
+.water .lane i{position:absolute;top:0;height:16px;min-width:3px}
+.water i,.waterkey i{border-radius:2px;background:currentColor}
+.water i.agent,.waterkey i.agent{background:linear-gradient(currentColor,currentColor) 0 50%/100% 4px no-repeat;border-inline:2px solid currentColor;border-radius:0}
+.water i.tool,.waterkey i.tool{background:var(--face);box-shadow:inset 0 0 0 2px currentColor}.water [aria-current=true] i.tool{background:var(--key)}
+.water i.retrieval,.waterkey i.retrieval{background:repeating-linear-gradient(135deg,currentColor 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px currentColor}
+.water i.embedding,.water i.check,.water i.other,.waterkey i.embedding,.waterkey i.check,.waterkey i.other{background:var(--axis)}
+.water .err .lane i{color:var(--hot)}.water .err .lane i.tool{background:var(--hot)}
+.waterkey{gap:6px 16px;color:var(--dim)}.waterkey i{width:20px;height:12px;display:inline-block;color:var(--ink)}
+.note.plain{background:var(--well)}.well .note.plain{background:var(--face)}
+.anat{display:grid;gap:16px;padding-block:14px}.ends{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 32px}.say{font-size:clamp(18px,1.7vw,24px);line-height:1.25;letter-spacing:-.01em}
+.anat select{max-width:320px}.inside{gap:14px}.io{margin:0;background:color-mix(in srgb,var(--ink) 6%,transparent);padding:9px;border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.fields td{min-width:130px;max-width:280px}.fields .on{background:var(--well);color:var(--ink)}.fields td,.fields th{padding-inline:10px}
+@media(max-width:760px){.ends{grid-template-columns:minmax(0,1fr)}.anat select{max-width:100%}}

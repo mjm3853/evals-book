@@ -109,9 +109,11 @@ function rowsOf(ds) {
       const a = ann.get(t.id), msgs = Array.isArray(t.messages) ? t.messages : null;
       const input = t.input != null ? txt(t.input) : msgs ? txt((msgs.find((m) => m?.role === "user") || msgs[0])?.content) : "";
       const output = t.output != null ? txt(t.output) : msgs ? txt(msgs.at(-1)?.content) : "";
-      const tuple = t.tuple && typeof t.tuple === "object" && !Array.isArray(t.tuple) ? Object.fromEntries(Object.entries(t.tuple).map(([k, v]) => [k, txt(v)])) : {};
+      const dims = t.tuple || t.facets; // facets are read off a standard trace's steps; see evals_book.traces
+      const tuple = dims && typeof dims === "object" && !Array.isArray(dims) ? Object.fromEntries(Object.entries(dims).map(([k, v]) => [k, txt(v)])) : {};
+      const steps = (t.steps || []).flatMap((x) => [x.name, x.error, x.input, x.output, ...(x.docs || []).map((d) => d.text)]);
       return { id: t.id, t, a, verdict: !a ? "todo" : a.passed ? "pass" : "fail", tuple, input, output, modes: a?.failure_modes || [],
-        hay: [t.id, input, output, a?.note, ...(a?.failure_modes || []), ...Object.values(tuple)].join("\n").toLowerCase() };
+        hay: [t.id, input, output, a?.note, ...(a?.failure_modes || []), ...Object.values(tuple), ...steps].join("\n").toLowerCase() };
     }));
   }
   return memo.get(ds);
@@ -161,6 +163,7 @@ CC.next = (ds) => {
   const k = tally(rowsOf(ds)), file = shq(ds.path), ann = shq(ds.annotations_path);
   if (k.todo) return { text: `${plural(k.todo, "trace")} left to label in ${ds.name}. Quit with q at any point; it resumes where you stopped.`, cmd: `uv run python chapters/ch03/annotate.py ${file}` };
   if (k.uncoded.length) return { text: `Every trace is labeled. ${plural(k.uncoded.length, "failure")} still ${k.uncoded.length === 1 ? "has" : "have"} no failure mode. Draft groupings with one paid model call, then edit them.`, cmd: `uv run python chapters/ch03/analyze.py ${ann} --suggest` };
+  if (ds.traces.some((t) => t.steps)) return { text: `Every failure in ${ds.name} is coded. The Insights page shows which modes are most common and which paths they happen on.`, cmd: null };
   const v = Math.max(1, ...CC.state.datasets.map((d) => +(d.name.match(/_v(\d+)$/)?.[1] || 1))) + 1;
   return { text: "Every failure is coded. Change the prompt or the dimensions, then generate a new set and compare it on the Insights page. This makes about 32 paid model calls.", cmd: `uv run python chapters/ch03/generate_traces.py -n 30 --seed ${v} --out data/raw/ch03_traces_v${v}.jsonl` };
 };
