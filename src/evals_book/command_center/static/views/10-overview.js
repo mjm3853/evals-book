@@ -29,6 +29,7 @@
     const S = CC.state, here = CC.place(), ds = CC.dataset(), rows = rowsOf(ds), k = tally(rows), next = CC.next(ds), phase = S.parts.find((p) => p.numeral === here.part)?.phase;
     const secs = S.chapters.flatMap((c) => c.sections), done = secs.filter((x) => x.done).length, dims = dimsOf(rows), modes = modesOf(rows);
     const about = S.concepts.filter((c) => c.ch === here.n), judged = S.runs.filter((r) => r.judge);
+    const first = rows.find((r) => r.verdict === "todo");
     const notes = rows.filter((r) => r.a?.note).sort((a, b) => b.a.order - a.a.order).slice(0, 6);
     return h("div", null,
       h("section", { class: "hero" },
@@ -41,7 +42,9 @@
         panel({ title: ds ? (ds.demo ? "Made-up example: ferry" : ds.name) : "Traces", sub: ds && `${plural(ds.total, "trace")}${ds.private ? ", kept out of git" : ""}`, action: ds && link("Read traces", () => CC.go("traces")), w: 4 },
           k.done ? h("p", { class: "big" }, pct(k.ci.p), h("small", null, `of ${k.done} labeled pass`)) : h("p", { class: "big" }, k.n, h("small", null, "to label")),
           k.done > 0 && interval(k.ci), strip(rows, { open: (id) => CC.openTrace(id) }), keyLine(k)),
-        panel({ id: "ov-modes", title: "How it fails", sub: modes.length ? `Failure modes across ${plural(k.fail, "failing trace")}` : null, action: link("Insights", () => CC.go("insights")), w: 4, table: modes.length ? { cols: ["Failure mode", "Traces", "Share of failures"], rows: modes.map((m) => [human(m.mode), m.count, pct(m.count / k.fail)]) } : null },
+        first && !k.done ? panel({ title: "Next to label", sub: Object.values(first.tuple).join(", ") || null, action: link("Read it", () => CC.openTrace(first.id)), w: 4 },
+          h("div", { class: "turn user" }, h("p", { class: "who" }, `User, ${first.id}`), first.input.slice(0, 260) + (first.input.length > 260 ? "…" : "")), h("div", { class: "turn assistant" }, h("p", { class: "who" }, "Assistant"), md(first.output.slice(0, 300) + (first.output.length > 300 ? "…" : ""))))
+        : panel({ id: "ov-modes", title: "How it fails", sub: modes.length ? `Failure modes across ${plural(k.fail, "failing trace")}` : null, action: link("Insights", () => CC.go("insights")), w: 4, table: modes.length ? { cols: ["Failure mode", "Traces", "Share of failures"], rows: modes.map((m) => [human(m.mode), m.count, pct(m.count / k.fail)]) } : null },
           modes.length ? bars(modes.slice(0, 7).map((m) => ({ label: human(m.mode), value: m.count, tip: `${m.count} of ${k.fail} failing traces`, click: () => CC.filter({ mode: m.mode }) }))) : h("p", { class: "dim" }, k.fail ? "You have failing traces but haven't named any failure modes yet. That comes after open coding." : "Label some traces first. Failure modes you name while coding will be counted here."),
           modes.length > 0 && k.uncoded.length > 0 && link(`${plural(k.uncoded.length, "failure")} without a mode`, () => CC.filter({ verdict: "fail", mode: "" }))),
         panel({ title: dims.length > 1 ? `${k.done ? "Failures" : "Coverage"} by ${dims[0]} and ${dims.at(-1)}` : "Where it fails", sub: dims.length > 1 && (k.done ? "Failing of labeled traces in each cell" : "Traces in each cell"), w: 4 },
