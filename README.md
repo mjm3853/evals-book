@@ -23,6 +23,7 @@ shared package grows as the chapters need it.
 | `notebooks/` | Scratch Jupyter notebooks |
 | `data/` | Curated datasets; `data/raw/` is gitignored |
 | `runs/` | Experiment outputs (gitignored) |
+| `research/` | Background research beyond the book: [one page to read](research/README.md), with a summary and full report per topic |
 
 ## Setup
 
