@@ -15,6 +15,7 @@ from evals_book import findings
 from evals_book.annotation import put_annotation
 
 from .state import collect, fingerprint, load_set, trace_files
+from .sync import Sync
 
 STATIC = Path(__file__).parent / "static"
 TYPES = {
@@ -92,6 +93,7 @@ def save_label(d: dict[str, Any], traces: Path, body: dict[str, Any]) -> None:
 
 def make_server(root: Path, port: int, demo: Path | None = None) -> ThreadingHTTPServer:
     lock = threading.Lock()
+    sync = Sync(root / "data" / "raw", lock)
     cache: dict[str, bytes] = {}
 
     def state_bytes(since: str) -> bytes:
@@ -131,6 +133,8 @@ def make_server(root: Path, port: int, demo: Path | None = None) -> ThreadingHTT
                     msg = json.dumps({"error": f"{type(e).__name__}: {e}"}).encode()
                     return self.reply(500, msg, "application/json")
                 return self.reply(200, body, "application/json")
+            if url.path == "/api/sync":
+                return self.reply(200, to_bytes(sync.status()), "application/json")
             if url.path == "/api/trace":
                 asked = {k: v[0] for k, v in parse_qs(url.query).items()}
                 d = whole_set(asked.get("set", ""))
@@ -194,4 +198,6 @@ def make_server(root: Path, port: int, demo: Path | None = None) -> ThreadingHTT
         def log_error(self, fmt: str, *args) -> None:
             print("command center:", fmt % args)
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    sync.start()
+    return server

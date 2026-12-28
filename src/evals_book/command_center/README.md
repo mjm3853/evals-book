@@ -51,6 +51,8 @@ else is off until you turn it on under Tools: naming failures, quoting text, cho
 next, details, and a second look that tests whether you agree with yourself. That last one never
 changes your labels. Keys: P, F, S to skip, U to undo, N for a note, arrows to move.
 
+If `data/raw/` is its own private repo, the command center keeps it saved; see `data/README.md`.
+
 Labels are saved to `<name>.annotations.jsonl` beside the traces. The server accepts them only from
 its own page.
 
