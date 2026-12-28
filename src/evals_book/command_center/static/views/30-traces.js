@@ -11,7 +11,7 @@
     const f = CC.ui.f, out = [];
     const group = (name, key, values, cur, set) => {
       const pool = rows.filter((r) => test(r, f, key));
-      out.push(h("div", { class: "facet" }, h("h3", null, name), values.map(([v, label, has]) => { const n = pool.filter(has).length; return h("button", { id: `f-${key}-${v}`.replace(/\s/g, "_"), "aria-pressed": String(cur === v), on: { click: () => set(cur === v ? undefined : v) } }, h("span", null, label), h("span", { class: "num" }, n)); })));
+      out.push(h("div", { class: "facet" }, h("h3", null, name), (CC.ui.open?.["f-" + name] || values.length <= 10 ? values : values.filter(([v], i) => i < 8 || v === cur)).map(([v, label, has]) => { const n = pool.filter(has).length; return h("button", { id: `f-${key}-${v}`.replace(/\s/g, "_"), "aria-pressed": String(cur === v), on: { click: () => set(cur === v ? undefined : v) } }, h("span", null, label), h("span", { class: "num" }, n)); }), values.length > 10 && link(CC.ui.open?.["f-" + name] ? "Show fewer" : `Show all ${values.length}`, () => CC.set({ open: { ...CC.ui.open, ["f-" + name]: !CC.ui.open?.["f-" + name] } }))));
     };
     group("Label", "verdict", ["pass", "fail", "todo"].map((v) => [v, V(v), (r) => r.verdict === v]), f.verdict, (v) => setF({ verdict: v }));
     const modes = modesOf(rows);
@@ -24,7 +24,7 @@
   const turn = (who, body, cls) => h("div", { class: "turn " + cls }, h("p", { class: "who" }, who), body);
 
   function detail(r, rows, list) {
-    const { id, tuple: tup, input, output, messages, ...others } = r.t, { steps, conversation } = others, rest = steps ? {} : others, at = list.indexOf(r), dims = Object.entries(r.tuple);
+    const { id, tuple: tup, input, output, messages, more, n_steps, output_length, ...others } = CC.full(CC.dataset(), r.t), { conversation } = others, steps = stepsOf(r.t), rest = steps ? {} : others, at = list.indexOf(r), dims = Object.entries(r.tuple), real = Object.entries(r.own).filter(([, v]) => v);
     const talk = conversation ? rows.filter((x) => x.t.conversation === conversation) : [];
     const near = dims.length && !steps ? rows.filter((x) => x !== r).map((x) => ({ x, same: dims.filter(([d, v]) => x.tuple[d] === v).length })).filter((x) => x.same >= Math.max(1, dims.length - 1)).sort((a, b) => b.same - a.same).slice(0, 8) : [];
     const verdicts = CC.runs().filter((x) => x.config.traces === CC.dataset().path).map((x) => ({ run: x, row: x.results.find((y) => String(y.id) === r.id) })).filter((x) => typeof x.row?.passed === "boolean");
@@ -32,14 +32,15 @@
       h("div", { class: "row spread" }, h("div", { class: "row" }, h("h2", { css: { "font-size": "24px" } }, r.id), V(r.verdict)), h("div", { class: "row tight" },
         h("button", { class: "btn", id: "raw", "aria-pressed": String(!!CC.ui.raw), on: { click: () => CC.set({ raw: !CC.ui.raw }) } }, "Raw"),
         h("button", { class: "btn", id: "prev", disabled: at <= 0, on: { click: () => move(-1) } }, "Previous"), h("button", { class: "btn", id: "next", disabled: at >= list.length - 1, on: { click: () => move(1) } }, "Next"))),
-      dims.length > 0 && h("div", { class: "row tight" }, dims.map(([d, v]) => h("button", { class: "tag", tip: `Show every trace with ${d}: ${v}`, on: { click: () => CC.filter({ dims: { [d]: v } }) } }, h("span", { class: "dim" }, d), v))),
+      real.length > 0 && h("div", { class: "row tight" }, real.map(([d, v]) => r.tuple[d] ? h("button", { class: "tag", tip: `Show every trace with ${d}: ${r.tuple[d]}`, on: { click: () => CC.filter({ dims: { [d]: r.tuple[d] } }) } }, h("span", { class: "dim" }, d), v.slice(0, 120)) : h("span", { class: "tag" }, h("span", { class: "dim" }, d), v.slice(0, 120)))),
       r.a ? h("div", { class: "note stack tight " + r.verdict }, h("p", null, r.a.note || (r.a.passed ? "Passed, no note." : "Failed, no note.")), r.modes.length > 0 && h("div", { class: "row tight" }, r.modes.map((m) => h("button", { class: "tag", on: { click: () => CC.filter({ mode: m }) } }, human(m)))))
         : h("p", { class: "dim small" }, "Not labeled yet. The call is yours: run annotate.py and it will show up here."),
-      CC.ui.raw ? h("pre", { class: "scroll", css: { margin: 0 } }, h("code", null, JSON.stringify(r.t, null, 2))) : [
+      CC.findingsOn(r),
+      CC.ui.raw ? h("pre", { class: "scroll", css: { margin: 0 } }, h("code", null, JSON.stringify(CC.full(CC.dataset(), r.t), null, 2).slice(0, 400000))) : [
         steps && !input && !output && h("p", { class: "note plain" }, noText(r.t)),
         Array.isArray(messages) ? messages.map((m) => turn(txt(m?.role || "message"), [turnText(m?.content), m?.tool_calls && turnText(m.tool_calls)], m?.role === "user" ? "user" : m?.role === "assistant" ? "assistant" : "other")) : null,
         input != null && (input || !steps) && turn("User", turnText(input), "user"),
-        steps && h("div", { class: "stack tight" }, h("div", { class: "row spread" }, h("h3", null, `${plural(steps.length, "step")}, ${took(r.t.ms)}`), waterKey(r.t)), waterfall(r.t, { open: (x) => CC.go("anatomy", { trace: r.id, step: x.id, allMsgs: false }) }), h("p", { class: "dim small" }, "Click a step to see what went in and what came out.")),
+        steps && h("div", { class: "stack tight" }, h("div", { class: "row spread" }, h("h3", null, `${plural(r.t.n_steps ?? steps.length, "step")}, ${took(r.t.ms)}`), waterKey(r.t)), waterfall(r.t, { open: (x) => CC.go("anatomy", { trace: r.id, step: x.id, allMsgs: false }) }), h("p", { class: "dim small" }, "Click a step to see what went in and what came out.")),
         output != null && (output || !steps) && turn("Assistant", turnText(output), "assistant"),
         Object.entries(rest).map(([k, v]) => h("div", { class: "stack tight" }, h("h3", { class: "dim" }, human(k)), v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([a, b]) => h("p", { css: { "max-width": "76ch" } }, h("span", { class: "dim" }, human(a) + ": "), txt(b))) : turnText(typeof v === "string" ? v : txt(v))))],
       verdicts.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Judge verdicts"), verdicts.map((x) => h("div", { class: "row" }, h("span", { css: { "min-width": "110px" } }, x.run.name), V(x.row.passed ? "pass" : "fail"), r.a && h("span", { class: "dim small" }, x.row.passed === r.a.passed ? `agrees with ${CC.dataset().faked ? "the fake label" : "you"}` : `disagrees with ${CC.dataset().faked ? "the fake label" : "you"}`)))),
@@ -66,15 +67,16 @@
       if (!ds) return h("div", { class: "pad stack" }, h("h1", null, "No traces yet"), h("p", null, CC.next().text), cmd(CC.next().cmd));
       const cur = list.find((r) => r.id === CC.ui.trace) || list[0];
       if (cur) CC.ui.trace = cur.id;
-      const cap = CC.ui.cap || 200, active = f.q || f.verdict || f.mode != null || Object.keys(f.dims || {}).length;
+      const cap = CC.ui.cap || 200, where = list.indexOf(cur), from = where >= cap ? where - 20 : 0, active = f.q || f.verdict || f.mode != null || Object.keys(f.dims || {}).length;
       return h("div", { class: "desk" },
         h("aside", { class: "facets", "data-keep": "facets", "aria-label": "Filters" }, facets(rows)),
         h("div", { class: "list", "data-keep": "list" },
           h("div", { class: "head" }, h("input", { type: "search", id: "q", placeholder: "Search text, notes, modes", "aria-label": "Search traces", value: f.q || "", on: { input: (e) => setF({ q: e.target.value || undefined }) } }),
-            h("div", { class: "row spread small" }, h("span", null, `${list.length} of ${rows.length}${ds.total > rows.length ? ` (first ${rows.length} of ${ds.total} loaded)` : ""}`), active ? link("Clear filters", () => CC.set({ f: {} })) : h("span", { class: "dim" }, "j and k to move, / to search")),
-            ds.bad_lines > 0 && h("p", { class: "small" }, `${plural(ds.bad_lines, "line")} could not be read as JSON.`)),
-          list.slice(0, cap).map((r) => h("button", { class: "item", "aria-current": String(r === cur), on: { click: () => CC.set({ trace: r.id }) } }, h("span", { class: "row spread small" }, V(r.verdict, r.id), h("span", { class: "dim" }, r.modes.map(human).join(", "))), h("span", { class: "clip" + (r.input ? "" : " dim") }, r.input || "No text recorded"))),
-          list.length > cap && h("div", { class: "pad" }, h("button", { class: "btn", id: "more", on: { click: () => CC.set({ cap: cap + 200 }) } }, `Show ${Math.min(200, list.length - cap)} more`)),
+            h("div", { class: "row spread small" }, h("span", null, `${list.length} of ${rows.length}${ds.total > rows.length ? ` (${ds.total.toLocaleString()} in the file)` : ""}`), active ? link("Clear filters", () => CC.set({ f: {} })) : h("span", { class: "dim" }, "j and k to move, / to search")),
+            ds.health?.length > 0 && h("div", { class: "small" }, link(`${plural(ds.health.length, "thing")} to check in this file`, () => CC.go("insights", { health: true })))),
+          from > 0 && h("p", { class: "pad dim small" }, `Showing from number ${from + 1}. `, link("Go to the first", () => CC.set({ trace: list[0].id }))),
+          list.slice(from, from + cap).map((r) => h("button", { class: "item", "aria-current": String(r === cur), on: { click: () => CC.set({ trace: r.id }) } }, h("span", { class: "row spread small" }, V(r.verdict, r.id), h("span", { class: "dim" }, r.modes.map(human).join(", "))), h("span", { class: "clip" + (r.input ? "" : " dim") }, r.input || "No text recorded"))),
+          list.length > from + cap && h("div", { class: "pad" }, h("button", { class: "btn", id: "more", on: { click: () => CC.set({ cap: cap + 200 }) } }, `Show ${Math.min(200, list.length - from - cap)} more`)),
           !list.length && h("p", { class: "pad dim" }, "No trace matches these filters.")),
         h("div", { class: "detail", "data-keep": "detail" }, cur ? detail(cur, rows, list) : h("p", { class: "dim" }, "Clear a filter to see traces again.")));
     } });

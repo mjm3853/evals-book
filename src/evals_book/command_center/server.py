@@ -8,9 +8,12 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from .state import collect, fingerprint
+from evals_book import findings
+
+from .state import collect, fingerprint, load_set, trace_files
 
 STATIC = Path(__file__).parent / "static"
 TYPES = {
@@ -26,10 +29,15 @@ CSP = (
 )
 
 
+def to_bytes(value: Any) -> bytes:
+    # "replace": a trace cut in the middle of an emoji holds half a character, which has no bytes.
+    return json.dumps(value, ensure_ascii=False).encode("utf-8", "replace")
+
+
 def scripts() -> list[str]:
     """Load order: core first, then every file in views/ by name, then the boot script."""
     views = sorted(p.relative_to(STATIC).as_posix() for p in (STATIC / "views").glob("*.js"))
-    return ["core.js", "charts.js", "scene.js", *views, "boot.js"]
+    return ["core.js", "charts.js", "scene.js", "findings.js", *views, "boot.js"]
 
 
 def page() -> str:
@@ -57,7 +65,7 @@ def export(root: Path, out: Path, include_private: bool = False, demo: Path | No
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     html = html.replace('<link rel="stylesheet" href="app.css">', f"<style>\n{css}\n</style>")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html.replace("<!--scripts-->", tags), encoding="utf-8")
+    out.write_bytes(html.replace("<!--scripts-->", tags).encode("utf-8", "replace"))
     return out
 
 
@@ -71,10 +79,18 @@ def make_server(root: Path, port: int, demo: Path | None = None) -> ThreadingHTT
             if fp == since:
                 return json.dumps({"fingerprint": fp, "unchanged": True}).encode()
             if fp not in cache:
-                body = {**collect(root, demo=demo), "fingerprint": fp}
+                body = {**collect(root, demo=demo, slim=True), "fingerprint": fp}
                 cache.clear()
-                cache[fp] = json.dumps(body, ensure_ascii=False).encode()
+                cache[fp] = to_bytes(body)
             return cache[fp]
+
+    def whole_set(rel: str) -> dict[str, Any] | None:
+        """A set by the path the page knows it by. Only files the page lists can be named."""
+        for base in (root, demo):
+            for path in trace_files(base) if base else []:
+                if path.relative_to(base).as_posix() == rel:
+                    return load_set(base, path)
+        return None
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -89,15 +105,51 @@ def make_server(root: Path, port: int, demo: Path | None = None) -> ThreadingHTT
                 since = parse_qs(url.query).get("since", [""])[0]
                 try:
                     body = state_bytes(since)
-                except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+                except Exception as e:  # noqa: BLE001  say what went wrong instead of dropping the connection
                     self.log_error("could not read the repo: %r", e)
                     msg = json.dumps({"error": f"{type(e).__name__}: {e}"}).encode()
                     return self.reply(500, msg, "application/json")
                 return self.reply(200, body, "application/json")
+            if url.path == "/api/trace":
+                asked = {k: v[0] for k, v in parse_qs(url.query).items()}
+                d = whole_set(asked.get("set", ""))
+                t = (
+                    next((t for t in d["traces"] if t["id"] == asked.get("id")), None)
+                    if d
+                    else None
+                )
+                return self.reply(200 if t else 404, to_bytes(t), "application/json")
+            if url.path == "/api/report":
+                asked = {k: v[0] for k, v in parse_qs(url.query).items()}
+                d = whole_set(asked.get("set", ""))
+                text = findings.markdown(findings.report(d, "text" in asked)) if d else ""
+                return self.reply(
+                    200 if d else 404, text.encode("utf-8", "replace"), "text/plain; charset=utf-8"
+                )
             file = (STATIC / url.path.lstrip("/")).resolve()
             if file.is_relative_to(STATIC) and file.is_file() and file.suffix in TYPES:
                 return self.reply(200, file.read_bytes(), TYPES[file.suffix])
             return self.reply(404, b"Not found", "text/plain")
+
+        def do_POST(self) -> None:
+            """Save what the reader decided about a finding: the only thing the page writes."""
+            port = self.server.server_port
+            here = {f"http://{h}:{port}" for h in ("127.0.0.1", "localhost")}
+            kind = self.headers.get("Content-Type") or ""
+            # Browsers always name the sending page here, and other sites can't fake it.
+            if self.headers.get("Origin") not in here or not kind.startswith("application/json"):
+                return self.reply(403, b"Only this page can save a review.", "text/plain")
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(min(size, 10_000)))
+                d = whole_set(str(body["set"]))
+                if self.path != "/api/review" or not d:
+                    return self.reply(404, b"Not found", "text/plain")
+                base = root if (root / d["path"]).is_file() else demo
+                findings.review(base / d["path"], str(body["id"]), str(body["decision"]))
+            except (ValueError, KeyError, TypeError) as e:
+                return self.reply(400, str(e).encode(), "text/plain")
+            return self.reply(200, b"{}", "application/json")
 
         def reply(self, status: int, body: bytes, kind: str) -> None:
             self.send_response(status)

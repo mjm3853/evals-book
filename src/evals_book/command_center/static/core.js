@@ -100,29 +100,69 @@ const Stats = {
 
 /* ---- data ---- */
 const memo = new WeakMap();
+/* A trace's steps, when evals_book.traces read them from spans. A file of our own may have a field
+   called steps too, holding anything. */
+const stepsOf = (t) => t.format && Array.isArray(t.steps) ? t.steps : null;
+/* With more values than this, a dimension keeps its most common ones and the rest are counted
+   together; a chart of 300 columns says nothing. The trace itself still shows the real value. */
+const MANY = 14;
 /* One row per trace: the trace, its annotation, verdict, tuple and searchable text. */
 function rowsOf(ds) {
   if (!ds) return [];
   if (!memo.has(ds)) {
-    const ann = new Map(ds.annotations.map((a, i) => [a.id, { ...a, order: i }]));
-    memo.set(ds, ds.traces.map((t) => {
+    const ann = new Map(ds.annotations.map((a, i) => [a.id, { ...a, order: i }])), counts = {};
+    const own = ds.traces.map((t) => {
+      const dims = t.tuple || t.facets; // facets are read off a standard trace's steps; see evals_book.traces
+      const out = dims && typeof dims === "object" && !Array.isArray(dims) ? Object.fromEntries(Object.entries(dims).map(([k, v]) => [k, txt(v)])) : {};
+      for (const [k, v] of Object.entries(out)) if (v) { counts[k] ??= new Map(); counts[k].set(v, (counts[k].get(v) || 0) + 1); }
+      return out;
+    });
+    const kept = {};
+    for (const [k, m] of Object.entries(counts)) {
+      if (m.size <= MANY) continue;
+      const top = [...m].sort((x, y) => y[1] - x[1]).slice(0, MANY - 1);
+      kept[k] = top[0][1] > 1 ? { keep: new Set(top.map(([v]) => v)), rest: `${m.size - top.length} other values` } : null; // null: every value is unique, like an id
+    }
+    memo.set(ds, ds.traces.map((t, i) => {
       const a = ann.get(t.id), msgs = Array.isArray(t.messages) ? t.messages : null;
       const input = t.input != null ? txt(t.input) : msgs ? txt((msgs.find((m) => m?.role === "user") || msgs[0])?.content) : "";
       const output = t.output != null ? txt(t.output) : msgs ? txt(msgs.at(-1)?.content) : "";
-      const dims = t.tuple || t.facets; // facets are read off a standard trace's steps; see evals_book.traces
-      const tuple = dims && typeof dims === "object" && !Array.isArray(dims) ? Object.fromEntries(Object.entries(dims).map(([k, v]) => [k, txt(v)])) : {};
-      const steps = (t.steps || []).flatMap((x) => [x.name, x.error, x.input, x.output, ...(x.docs || []).map((d) => d.text)]);
-      return { id: t.id, t, a, verdict: !a ? "todo" : a.passed ? "pass" : "fail", tuple, input, output, modes: a?.failure_modes || [],
-        hay: [t.id, input, output, a?.note, ...(a?.failure_modes || []), ...Object.values(tuple), ...steps].join("\n").toLowerCase() };
+      const tuple = Object.fromEntries(Object.entries(own[i]).filter(([k]) => kept[k] !== null).map(([k, v]) => [k, kept[k] && v && !kept[k].keep.has(v) ? kept[k].rest : v]));
+      const steps = (stepsOf(t) || []).flatMap((x) => [x.name, x.error]);
+      return { id: t.id, t, a, verdict: !a ? "todo" : a.passed ? "pass" : "fail", tuple, own: own[i], input, output, length: t.output_length ?? output.length, modes: a?.failure_modes || [],
+        hay: [t.id, input, output, a?.note, ...(a?.failure_modes || []), ...Object.values(own[i]), ...steps].join("\n").toLowerCase() };
     }));
   }
   return memo.get(ds);
+}
+/* The page holds a shortened copy of long traces. This returns the whole one, asking for it the
+   first time and drawing again when it arrives. */
+const whole = new WeakMap();
+CC.full = (ds, t) => {
+  if (!t?.more || !CC.live) return t;
+  if (!whole.has(t)) {
+    whole.set(t, null);
+    fetch(`/api/trace?set=${encodeURIComponent(ds.path)}&id=${encodeURIComponent(t.id)}`).then((r) => r.ok ? r.json() : null).then((x) => { if (x) { whole.set(t, x); CC.render(); } }).catch(() => whole.delete(t));
+  }
+  return whole.get(t) || t;
+};
+/* The first n of a list, and a link to the rest. */
+function few(id, items, n, draw) {
+  const all = CC.ui.open?.[id] || items.length <= n + 2;
+  return [draw(all ? items : items.slice(0, n)), items.length > n + 2 && h("div", null, link(all ? "Show fewer" : `Show all ${items.length.toLocaleString()}`, () => CC.set({ open: { ...CC.ui.open, [id]: !all } })))];
 }
 const dimsOf = (rows) => uniq(rows.flatMap((r) => Object.keys(r.tuple)));
 function tally(rows) {
   const pass = rows.filter((r) => r.verdict === "pass").length, fail = rows.filter((r) => r.verdict === "fail").length;
   return { n: rows.length, pass, fail, done: pass + fail, todo: rows.length - pass - fail, ci: Stats.wilson(pass, pass + fail),
     uncoded: rows.filter((r) => r.verdict === "fail" && !r.modes.length) };
+}
+/* The counts to put in a headline: every label in the file, even when only part of it is loaded. */
+function totals(ds, rows) {
+  const k = tally(rows), c = ds?.counts;
+  if (!c || ds.faked || rows.length >= ds.total) return k;
+  const done = c.pass + c.fail;
+  return { ...k, n: ds.total, pass: c.pass, fail: c.fail, done, todo: ds.total - done, ci: Stats.wilson(c.pass, done), part: `Charts draw ${rows.length.toLocaleString()} of ${ds.total.toLocaleString()} traces. The pass rate and labeled count use the whole file; the rest uses what is drawn.` };
 }
 function modesOf(rows) {
   const m = new Map();
@@ -160,10 +200,10 @@ CC.next = (ds) => {
   if (!ds) return { text: "No traces yet. Generate a starting set; this makes about 32 paid model calls.", cmd: "uv run python chapters/ch03/generate_traces.py -n 30 --out data/raw/ch03_traces.jsonl" };
   if (ds.demo) return { text: "This is the made-up ferry example. Pick your own traces in the top bar, or drop a JSONL file on the page.", cmd: null };
   if (ds.faked) return { text: "You're looking at fake labels. Turn them off to get back to your own and to your next step.", cmd: null };
-  const k = tally(rowsOf(ds)), file = shq(ds.path), ann = shq(ds.annotations_path);
+  const k = totals(ds, rowsOf(ds)), file = shq(ds.path), ann = shq(ds.annotations_path);
   if (k.todo) return { text: `${plural(k.todo, "trace")} left to label in ${ds.name}. Quit with q at any point; it resumes where you stopped.`, cmd: `uv run python chapters/ch03/annotate.py ${file}` };
   if (k.uncoded.length) return { text: `Every trace is labeled. ${plural(k.uncoded.length, "failure")} still ${k.uncoded.length === 1 ? "has" : "have"} no failure mode. Draft groupings with one paid model call, then edit them.`, cmd: `uv run python chapters/ch03/analyze.py ${ann} --suggest` };
-  if (ds.traces.some((t) => t.steps)) return { text: `Every failure in ${ds.name} is coded. The Insights page shows which modes are most common and which paths they happen on.`, cmd: null };
+  if (ds.traces.some(stepsOf)) return { text: `Every failure in ${ds.name} is coded. The Insights page shows which modes are most common and which paths they happen on.`, cmd: null };
   const v = Math.max(1, ...CC.state.datasets.map((d) => +(d.name.match(/_v(\d+)$/)?.[1] || 1))) + 1;
   return { text: "Every failure is coded. Change the prompt or the dimensions, then generate a new set and compare it on the Insights page. This makes about 32 paid model calls.", cmd: `uv run python chapters/ch03/generate_traces.py -n 30 --seed ${v} --out data/raw/ch03_traces_v${v}.jsonl` };
 };
@@ -178,7 +218,7 @@ CC.go = (view, patch = {}) => {
   if (moved) { history.pushState(null, "", "#" + view); window.scrollTo(0, 0); }
   CC.save(); CC.render(moved);
 };
-CC.openTrace = (id, ds) => CC.go("traces", { trace: id, f: {}, ...(ds ? { ds } : {}) });
+CC.openTrace = (id, ds) => { CC.go("traces", { trace: id, f: {}, ...(ds ? { ds } : {}) }); document.querySelector('.item[aria-current="true"]')?.scrollIntoView({ block: "center" }); };
 CC.filter = (f) => CC.go("traces", { f, trace: null });
 CC.render = (fresh = false) => {
   if (!CC.state) return;
