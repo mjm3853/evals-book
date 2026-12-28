@@ -15,6 +15,7 @@ wheels/
 # data and run outputs (commit small curated sets explicitly with git add -f)
 data/raw/
 *.annotations.jsonl
+*.prereview.jsonl
 runs/
 
 # notebooks / tooling

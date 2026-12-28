@@ -3,16 +3,19 @@
 "use strict";
 {
   const TOOLS = [
+    ["flags", "Highlight passages to check", "Marks what an AI pre-review found worth a look. It never suggests pass or fail."],
     ["modes", "Name failures", "Tag what went wrong, so failures can be counted. Best once you have a few notes."],
     ["quote", "Quote text", "Select words in the trace and press Q to put them in your note."],
     ["order", "Choose what comes next", "Mix in different kinds of traces, or look for more like the ones that failed."],
     ["details", "Show details", "The trace's id, dimensions and other recorded fields."],
     ["again", "Second look", "Label ten of your traces again without seeing your first answer, to test how steady you are."],
   ];
-  const ORDERS = [["file", "In order"], ["mixed", "Mixed"], ["alike", "Like my failures"]];
-  const ORDER_NOTE = { mixed: "Picks from the kinds of traces you've labeled least.", alike: "Finds more of what already failed, so your pass rate will look worse than it is." };
+  const ORDERS = [["file", "In order"], ["mixed", "Mixed"], ["alike", "Like my failures"], ["flagged", "Most flagged"]];
+  const ORDER_NOTE = { mixed: "Picks from the kinds of traces you've labeled least.", alike: "Finds more of what already failed, so your pass rate will look worse than it is.", flagged: "Starts with the traces the pre-review marked most, so early failures will look more common than they are." };
   CC.tool = (id, on) => { CC.ui.tools = { ...CC.ui.tools, [id]: on }; CC.save(); };
-  const has = (id) => !!CC.ui.tools?.[id];
+  /* Highlights are the one tool that starts on. */
+  const has = (id) => CC.ui.tools?.[id] ?? id === "flags";
+  const flagsOf = (ds, r) => ds.prereview?.traces?.[r.id];
 
   /* ---- saving: shown at once, sent in order, put back if it fails ---- */
   const sent = new Map();
@@ -59,6 +62,7 @@
       const cost = (r) => Object.entries(r.tuple).reduce((n, x) => n + (seen.get(key(x)) || 0), 0);
       return pool.map((r) => [cost(r), r]).reduce((a, b) => b[0] < a[0] ? b : a)[1];
     }
+    if (order === "flagged") return pool.map((r) => [flagsOf(ds, r)?.flags.length || 0, r]).reduce((a, b) => b[0] > a[0] ? b : a)[1];
     if (order === "alike") {
       const bad = rows.filter((r) => r.verdict === "fail").slice(-40).map(wordsOf);
       if (bad.length) { const like = (r) => { const w = wordsOf(r); let best = 0; for (const b of bad) { let n = 0; for (const x of w) if (b.has(x)) n++; best = Math.max(best, n / (w.size + b.size - n || 1)); } return best; }; return pool.map((r) => [like(r), r]).reduce((a, b) => b[0] > a[0] ? b : a)[1]; }
@@ -139,6 +143,9 @@
     return h("details", { class: "did", open: !long }, h("summary", null, "What the app was given"), h("div", { class: "stack tight" }, parts.map(([a, v]) => h("p", { css: { "white-space": "pre-wrap" } }, h("span", { class: "dim" }, a + ": "), v))));
   }
 
+  /* When the traces don't say what the app was told, the pre-review may. */
+  const told = (ds) => ds.prereview?.basis ? h("details", { class: "did", open: CC.ui.toldOpen !== false && ds.prereview.basis.length < 700, on: { toggle: (e) => { CC.ui.toldOpen = e.currentTarget.open; CC.save(); } } }, h("summary", null, "What the app was told"), h("p", { class: "small", css: { "white-space": "pre-wrap" } }, ds.prereview.basis)) : null;
+
   /* One suggestion at a time, when it would help, and never again once answered. */
   function hint(rows, k) {
     const no = CC.ui.hints || {}, notes = rows.filter((r) => r.verdict === "fail" && r.a.note).length;
@@ -150,10 +157,46 @@
 
   const keyed = (name, key) => [name, h("kbd", { "aria-hidden": "true" }, key)];
   /* The keys that aren't on a button. They change with the tools that are on. */
-  const keyList = (r) => h("p", { class: "dim small keys" }, [["N", "write a note"], ["U", "undo"], ["← →", "previous, next"], ...(has("modes") && r.verdict !== "pass" ? [["1 to 9", "failure names"]] : []), ...(has("quote") ? [["Q", "quote selected text"]] : []), ["Esc", "leave the note"]].map(([a, b]) => h("span", null, h("kbd", null, a), " " + b)));
+  const keyList = (r) => h("p", { class: "dim small keys" }, [["N", "write a note"], ["U", "undo"], ["← →", "previous, next"], ...(has("modes") && r.verdict !== "pass" ? [["1 to 9", "failure names"]] : []), ...(has("quote") ? [["Q", "quote selected text"]] : []), ...(flagsOf(CC.dataset(), r) ? [["H", has("flags") ? "hide highlights" : "show highlights"]] : []), ["Esc", "leave the note"]].map(([a, b]) => h("span", null, h("kbd", null, a), " " + b)));
 
-  function toolbox() {
-    return h("div", { class: "tools" }, h("p", { class: "dim small" }, "All optional. Turn on what helps."), TOOLS.map(([id, name, why]) => h("button", { id: "tool-" + id, "aria-pressed": String(has(id)), on: { click: () => toggle(id) } }, h("span", { class: "box" + (has(id) ? " on" : "") }), h("span", null, h("strong", null, name), h("span", { class: "dim small" }, why)))));
+  /* Mark each quote in what is drawn. Only letters and digits are compared, because the page shows
+     **bold** and lists where the quote has the characters that make them. */
+  const bare = (s) => s.replace(/[^\p{L}\p{N}]/gu, "");
+  function highlight(box, flags) {
+    const missed = [];
+    flags.forEach((f, i) => {
+      const spots = [], walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); let text = "";
+      for (let n; (n = walk.nextNode());) if (!n.parentElement.closest(".who,sup")) for (let k = 0; k < n.data.length; k++) { const c = bare(n.data[k]); if (c) { text += c; spots.push([n, k]); } }
+      const want = bare(f.quote), at = want ? text.indexOf(want) : -1;
+      if (at < 0) { missed.push(i); return; }
+      const parts = new Map();
+      for (const [n, k] of spots.slice(at, at + want.length)) { const p = parts.get(n); p ? (p[1] = k) : parts.set(n, [k, k]); }
+      let last = null;
+      for (const [n, [from, to]] of parts) { const range = document.createRange(); range.setStart(n, from); range.setEnd(n, to + 1); const m = h("mark", { class: "look", id: last ? null : `look-${i}`, tip: f.why }); range.surroundContents(m); last = m; }
+      last.after(h("sup", { class: "look-n" }, String(i + 1)));
+    });
+    return missed;
+  }
+  function lookHere(ds, r, box) {
+    const got = flagsOf(ds, r);
+    if (!got) return null;
+    const missed = highlight(box, got.flags), who = got.by || "An AI pre-review";
+    if (!got.flags.length) return h("p", { class: "dim small" }, `${who} marked nothing here. It can miss things, so this isn't a pass.`);
+    return h("div", { class: "looks" }, h("p", { class: "dim small" }, `${who} marked ${plural(got.flags.length, "passage")} to check. It can be wrong.`),
+      got.flags.map((f, i) => h("button", { on: { click: () => { const m = document.getElementById(`look-${i}`); m?.scrollIntoView({ block: "center", behavior: "smooth" }); m?.animate([{ outline: "2px solid currentColor" }, { outline: "2px solid transparent" }], 1200); } } }, h("span", { class: "look-n" }, String(i + 1)), h("span", null, f.why, missed.includes(i) && h("span", { class: "dim" }, ` “${f.quote.slice(0, 120)}”`)))));
+  }
+  /* How the marks compare with the reader's own labels, once there are enough of both. */
+  function flagScore(ds, rows) {
+    const both = rows.filter((r) => r.a && flagsOf(ds, r)), bad = both.filter((r) => r.verdict === "fail"), hit = (rs) => rs.filter((r) => flagsOf(ds, r).flags.length).length;
+    if (both.length < 10 || !bad.length) return null;
+    const good = both.length - bad.length;
+    return h("p", { class: "dim small" }, `So far it marked something in ${hit(bad)} of the ${bad.length} you failed and ${hit(both) - hit(bad)} of the ${good} you passed.`);
+  }
+  const askFor = (ds) => `Pre-review the traces in ${ds.path} for me: mark passages worth checking, never a verdict. Run this first and follow step 4 of what it says:\n\nuv run python -m evals_book.findings guide ${shq(ds.path)}`;
+
+  function toolbox(ds, rows) {
+    return h("div", { class: "tools" }, h("p", { class: "dim small" }, "All optional. Turn on what helps."), TOOLS.map(([id, name, why]) => h("button", { id: "tool-" + id, "aria-pressed": String(has(id)), on: { click: () => toggle(id) } }, h("span", { class: "box" + (has(id) ? " on" : "") }), h("span", null, h("strong", null, name), h("span", { class: "dim small" }, why)))),
+      flagScore(ds, rows), !Object.keys(ds.prereview?.traces || {}).length && h("div", { class: "stack tight" }, h("p", { class: "dim small" }, "This set has no pre-review yet. Give this to Claude Code, or another agent in this repo:"), cmd(askFor(ds))));
   }
 
   function secondLook(ds, rows, again) {
@@ -166,7 +209,7 @@
 
   CC.view({ id: "review", name: "Review",
     key(e) {
-      const k = e.key.toLowerCase(), go = { p: () => judge(true), f: () => judge(false), s: skip, u: undo, z: undo, n: () => document.getElementById("rv-note")?.focus(), arrowright: () => step(1), arrowleft: () => step(-1), q: () => has("quote") && quote() }[k];
+      const k = e.key.toLowerCase(), go = { p: () => judge(true), f: () => judge(false), s: skip, u: undo, z: undo, n: () => document.getElementById("rv-note")?.focus(), arrowright: () => step(1), arrowleft: () => step(-1), q: () => has("quote") && quote(), h: () => toggle("flags") }[k];
       if (e.repeat) return;
       if (k === "enter") { const x = now(); if (document.activeElement === document.body && !x.again && x.r?.a) { e.preventDefault(); keep(); } return; }
       if (go) { e.preventDefault(); go(); }
@@ -185,15 +228,16 @@
         h("div", { class: "row" }, h("button", { class: "btn main", on: { click: () => CC.go("insights") } }, "See what fails"), h("button", { class: "btn", on: { click: () => { CC.tool("again", true); startAgain(ds, rows); CC.set({ finished: false }); } } }, "Take a second look"), h("button", { class: "btn", on: { click: () => goTo(rows[0].id) } }, "Go back through them"), history_.length > 0 && link("Undo the last one", undo)));
       if (!r) return h("div", { class: "review" }, h("h1", null, "That trace is gone."), link("Back to review", () => { CC.tool("again", false); goTo(null); }));
       const d = draftOf(ds, r), seen = again ? "todo" : r.verdict, n = rows.findIndex((x) => x.id === r.id) + 1, list = has("modes") && !again ? names(rows) : [], shown = CC.ui.open?.rvmodes ? list : uniq([...list.slice(0, 9), ...d.modes]);
+      const said = h("div", { class: "said" }, CC.conversation(r, false), given(CC.full(ds, r.t)) || told(ds)), looks = !again && has("flags") ? lookHere(ds, r, said) : null;
       const extra = has("details") && !again && Object.entries(r.t).filter(([key]) => !["id", "input", "output", "messages", "steps", "tuple", "facets", ...GIVEN, "more", "n_steps", "output_length", "format"].includes(key));
       return h("div", { class: "review" },
         h("div", { class: "row spread small" }, h("span", null, again ? `Second look, ${again.said.length + 1} of ${again.ids.length}` : `${k.done.toLocaleString()} of ${k.n.toLocaleString()} labeled`, !again && r.a && h("span", { class: "dim" }, `. You're on number ${n}`)),
           h("div", { class: "row" }, !again && last?.path === ds.path && last.id !== r.id && h("span", { class: "row tight" }, V(last.passed ? "pass" : "fail", last.passed ? "Saved as pass" : "Saved as fail"), link("Undo", undo)), h("button", { class: "btn", id: "tools", "aria-expanded": String(!!CC.ui.toolbox), on: { click: () => CC.set({ toolbox: !CC.ui.toolbox }) } }, "Tools"))),
         h("div", { class: "track", role: "progressbar", "aria-label": "Labeled", "aria-valuenow": k.done, "aria-valuemax": k.n }, h("i", { css: { width: pct(again ? again.said.length / again.ids.length : k.done / k.n, 1) } })),
-        CC.ui.toolbox && toolbox(), trouble && h("p", { class: "note", role: "alert" }, trouble),
+        CC.ui.toolbox && toolbox(ds, rows), trouble && h("p", { class: "note", role: "alert" }, trouble),
         !again && has("order") && h("div", { class: "row small" }, h("span", { class: "dim" }, "Next:"), segs("order", ORDERS, CC.ui.order || "file", (v) => CC.set({ order: v })), ORDER_NOTE[CC.ui.order] && h("span", { class: "dim" }, ORDER_NOTE[CC.ui.order])),
         has("details") && !again && h("div", { class: "row tight" }, h("span", { class: "tag" }, h("span", { class: "dim" }, "id"), r.id.slice(0, 60)), Object.entries(r.own).filter(([, v]) => v).map(([a, v]) => h("span", { class: "tag" }, h("span", { class: "dim" }, a), v.slice(0, 80)))),
-        h("div", { class: "said" }, CC.conversation(r, false), given(CC.full(ds, r.t))),
+        looks, said,
         extra && extra.length > 0 && h("details", null, h("summary", { class: "small" }, "Other recorded fields"), h("pre", { class: "io small" }, h("code", null, JSON.stringify(Object.fromEntries(extra), null, 2).slice(0, 20000)))),
         h("div", { class: "verdict" }, !again && hint(rows, k),
           !again && has("modes") && seen !== "pass" && h("div", { class: "row tight" }, shown.map((m) => h("button", { class: "tag", "aria-pressed": String(d.modes.includes(m)), on: { click: () => tag(m) } }, list.indexOf(m) < 9 && h("span", { class: "dim small" }, list.indexOf(m) + 1), human(m))),

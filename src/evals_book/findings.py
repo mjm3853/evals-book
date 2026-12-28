@@ -7,10 +7,12 @@ from the command line, then hand back claims that a person can check quickly:
     uv run python -m evals_book.findings brief data/raw/x.jsonl     # the set in one small JSON
     uv run python -m evals_book.findings traces data/raw/x.jsonl --label fail --limit 20
     uv run python -m evals_book.findings add data/raw/x.jsonl < findings.jsonl
+    uv run python -m evals_book.findings prereview data/raw/x.jsonl < flags.jsonl  # where to look
     uv run python -m evals_book.findings export data/raw/x.jsonl    # the ones you kept, as Markdown
 
 Findings sit beside the traces in ``<name>.findings.jsonl``, and what you decided about each in
-``<name>.reviews.jsonl``. Both are appended to, never rewritten. A finding is not a label: it has no
+``<name>.reviews.jsonl``. A pre-review, which marks passages to look at in each trace, goes in
+``<name>.prereview.jsonl``. All are appended to, never rewritten. A finding is not a label: it has no
 effect on any pass rate, and one that tries to carry a verdict is refused.
 """
 
@@ -26,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 MAX_CLAIM = 160
+MAX_WHY = 160
 DECISIONS = ("keep", "dismiss", "undecided")
 LABEL_KEYS = {"passed", "label", "labels", "verdict", "failure_modes", "human_passed"}
 
@@ -48,6 +51,19 @@ Your job is to go deeper than they have time to, and bring back a few claims the
       "against": ["8"], "checked": 120, "by": "your model name",
       "method": "Read every trace that mentions a refund", "next": "Compare the refund rule",
       "detail": "Optional longer notes, in Markdown"}}
+
+4. If asked to pre-review, read whole traces (--full) and mark where to look in each one:
+     uv run python -m evals_book.findings prereview {path} < flags.jsonl
+
+     {{"basis": "What the app was told, such as its rules, so the reader can check against it"}}
+     {{"id": "17", "by": "your model name", "flags": [
+       {{"quote": "I'll refund you now", "why": "The app has no way to issue refunds"}}]}}
+
+   Write one line for every trace you read, with "flags": [] when nothing stood out, so the reader
+   can tell that from a trace nobody read. Flag what the rules contradict, facts the app could not
+   know, actions it can't take, parts of the question it missed, and cut-off replies. Keep "why"
+   under {why} characters, say what to check, and never say pass or fail. Skip small stuff: when
+   every trace is flagged, the flags stop helping.
 
 Rules:
 - One claim each, at most {max} characters, in plain words. Say what happens, not how bad it is.
@@ -199,6 +215,69 @@ def add(path: Path, rows: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
         lines.append(json.dumps(row, ensure_ascii=False) + "\n")
     append(path_for(path), lines)
     return ids, refused
+
+
+def prereview_path(traces: Path) -> Path:
+    return Path(traces).with_suffix(".prereview.jsonl")
+
+
+def check_flags(row: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> list[str]:
+    """What is wrong with one trace's flags."""
+    t, flags = by_id.get(str(row.get("id"))), row.get("flags")
+    if t is None:
+        return [f"no trace has the id {str(row.get('id'))[:40]!r}"]
+    if not isinstance(flags, list):
+        return ['"flags" must be a list, empty when nothing stood out']
+    wrong = []
+    if extra := LABEL_KEYS & row.keys():
+        wrong.append(f"{', '.join(sorted(extra))}: labels belong to the reader")
+    text = words(t) if flags else ""
+    for f in flags:
+        quote, why = (f.get("quote"), f.get("why")) if isinstance(f, dict) else (None, None)
+        if not isinstance(quote, str) or not quote.strip() or not isinstance(why, str) or not why:
+            wrong.append(f"a flag needs a quote and a why: {json.dumps(f)[:80]}")
+        elif squash(quote) not in text:
+            wrong.append(f"trace {row['id']} doesn't contain the quote {quote[:60]!r}")
+        elif len(why) > MAX_WHY:
+            wrong.append(f'"why" has {len(why)} characters; the most is {MAX_WHY}')
+    return wrong
+
+
+def prereview(path: Path, rows: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """Append each trace's flags. A later line for the same trace replaces the earlier one."""
+    by_id = {t["id"]: t for t in open_set(path)["traces"]}
+    ids, refused, lines = [], [], []
+    for n, row in enumerate(rows, 1):
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        if isinstance(row.get("basis"), str) and "id" not in row:
+            keep: dict[str, Any] = {"basis": row["basis"]}
+        elif wrong := check_flags(row, by_id):
+            refused.append(f"line {n}: " + "; ".join(wrong))
+            continue
+        else:
+            ids.append(str(row["id"]))
+            flags = [{"quote": f["quote"], "why": f["why"]} for f in row["flags"]]
+            keep = {"id": str(row["id"]), "by": str(row.get("by") or ""), "flags": flags}
+        lines.append(json.dumps({**keep, "at": now}, ensure_ascii=False) + "\n")
+    append(prereview_path(path), lines)
+    return ids, refused
+
+
+def load_prereview(path: Path, traces: list[dict[str, Any]]) -> dict[str, Any]:
+    """Where to look in each trace that was pre-reviewed. Quotes no longer there are dropped."""
+    out: dict[str, Any] = {"basis": "", "traces": {}}
+    file = prereview_path(path)
+    if not file.exists():
+        return out
+    by_id = {t["id"]: t for t in traces}
+    for row in read_lines(file)[0]:
+        if isinstance(row.get("basis"), str):
+            out["basis"] = row["basis"][:4000]
+        elif str(row.get("id")) in by_id and isinstance(row.get("flags"), list):
+            one = {"id": row["id"]}
+            good = [f for f in row["flags"] if not check_flags({**one, "flags": [f]}, by_id)]
+            out["traces"][str(row["id"])] = {"by": str(row.get("by") or "")[:80], "flags": good}
+    return out
 
 
 def append(path: Path, lines: list[str]) -> None:
@@ -395,6 +474,7 @@ def main(argv: list[str] | None = None) -> None:
         ("traces", "print traces as JSON lines, filtered and in pages"),
         ("trace", "print one whole trace"),
         ("add", "add findings from stdin, one JSON object per line"),
+        ("prereview", "add passages to look at from stdin, one JSON object per trace"),
         ("export", "print the findings you kept, with numbers and caveats"),
     ):
         p = sub.add_parser(name, help=text)
@@ -415,7 +495,7 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("--include-text", action="store_true", help="also quotes from traces")
     args = ap.parse_args(argv)
     if args.do == "guide":
-        print(GUIDE.format(path=args.traces or "data/raw/x.jsonl", max=MAX_CLAIM))
+        print(GUIDE.format(path=args.traces or "data/raw/x.jsonl", max=MAX_CLAIM, why=MAX_WHY))
         return
 
     def show(x: Any, **kw: Any) -> None:
@@ -423,15 +503,15 @@ def main(argv: list[str] | None = None) -> None:
         print(text.encode("utf-8", "replace").decode())
 
     try:
-        if args.do == "add":
+        if args.do in ("add", "prereview"):
             rows = []
             for line in sys.stdin.read().split("\n"):
                 if line.strip():
                     row = json.loads(line)
                     rows += row if isinstance(row, list) else [row]
             if any(not isinstance(r, dict) for r in rows):
-                raise ValueError("each finding must be a JSON object")
-            ids, refused = add(args.traces, rows)
+                raise ValueError("each line must be a JSON object")
+            ids, refused = (add if args.do == "add" else prereview)(args.traces, rows)
             print(f"Added {len(ids)}: {', '.join(ids) or 'none'}")
             for line in refused:
                 print("Refused " + line, file=sys.stderr)

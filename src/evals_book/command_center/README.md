@@ -53,6 +53,11 @@ changes your labels. Keys: P, F, S to skip, U to undo, N for a note, arrows to m
 
 If `data/raw/` is its own private repo, the command center keeps it saved; see `data/README.md`.
 
+**Pre-review.** An agent can read every trace first and mark passages to check, each with a short
+reason (`findings prereview`). Review highlights them; H hides them. Marks never carry a verdict, an
+unmarked trace says it isn't a pass, and the second look hides them. After ten labels, Tools shows
+how often the marks matched your failures. They sit in `<name>.prereview.jsonl`.
+
 Labels are saved to `<name>.annotations.jsonl` beside the traces. The server accepts them only from
 its own page.
 

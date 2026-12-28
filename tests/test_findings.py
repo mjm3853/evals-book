@@ -93,3 +93,21 @@ def test_only_the_page_can_save_a_review(traces):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_prereview_marks_passages_and_refuses_bad_ones(traces):
+    rows = [
+        {"basis": "Refunds within 30 days"},
+        {"id": "1", "by": "m", "flags": []},
+        {"id": "2", "by": "m", "flags": [{"quote": "SECRET 2", "why": "Check this"}]},
+        {"id": "2", "flags": [{"quote": "not in the trace", "why": "x"}]},
+        {"id": "2", "flags": [], "passed": False},
+        {"id": "nope", "flags": []},
+    ]
+    ids, refused = findings.prereview(traces, rows)
+    assert ids == ["1", "2"]
+    assert len(refused) == 3
+    got = findings.open_set(traces)["prereview"]
+    assert got["basis"] == "Refunds within 30 days"
+    assert got["traces"]["1"]["flags"] == []
+    assert got["traces"]["2"]["flags"] == [{"quote": "SECRET 2", "why": "Check this"}]
