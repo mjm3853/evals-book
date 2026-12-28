@@ -57,17 +57,25 @@ KINDS = {
 # ---- reading the file ----
 
 
+def read_text(path: str | Path) -> str:
+    """A file's text, whichever of the usual encodings it was saved in."""
+    data = Path(path).read_bytes()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    return data.decode("utf-8-sig", errors="replace")
+
+
 def read_records(path: str | Path) -> tuple[list[dict[str, Any]], int]:
     """Every JSON object in a file, and how many lines could not be read.
 
     Takes one object per line, pretty-printed objects one after another, or one array.
     """
-    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    text = read_text(path)
     decoder, at, rows, bad = json.JSONDecoder(), 0, [], 0
     while match := re.compile(r"\S").search(text, at):
         try:
             value, at = decoder.raw_decode(text, match.start())
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             bad += 1
             end = text.find("\n", match.start())
             at = len(text) if end < 0 else end + 1
@@ -81,17 +89,36 @@ def read_records(path: str | Path) -> tuple[list[dict[str, Any]], int]:
 
 
 def read_traces(path: str | Path) -> tuple[list[dict[str, Any]], int]:
-    """Traces in a file of any supported format, and how many lines could not be read."""
+    """Traces in a file of any supported format, and how many lines could not be read.
+
+    Every row gets a string ``id`` that is unique in the file, so that a label can't land on two
+    traces: rows without one are named by position, and a repeated id gets " (2)", " (3)"...
+    """
     records, bad = read_records(path)
     plain: list[dict[str, Any]] = []
     spans: list[dict[str, Any]] = []
     for record in records:
-        found = spans_in(record)
+        try:
+            found = spans_in(record)
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+            bad += 1  # one malformed span shouldn't hide the rest of the file
+            continue
         if found is None:
             plain.append(record)
         else:
             spans += found
-    return plain + to_traces(spans), bad
+    made, lost = to_traces(spans)
+    rows, seen = plain + made, set()
+    for i, row in enumerate(rows, 1):
+        # "is None" and not "or": 0 is an id people use.
+        name = str(row["id"]) if row.get("id") not in (None, "") else f"line-{i}"
+        base, n = name, 1
+        while name in seen:
+            n += 1
+            name = f"{base} ({n})"
+        seen.add(name)
+        row["id"] = name
+    return rows, bad + lost
 
 
 def spans_in(record: dict[str, Any]) -> list[dict[str, Any]] | None:
@@ -121,7 +148,7 @@ def any_value(v: Any) -> Any:
         return v if v != {} else None
     ((kind, x),) = v.items()
     if kind == "intValue":
-        return int(x)
+        return int(x) if re.fullmatch(r"-?\d+", str(x)) else x
     if kind == "arrayValue":
         return [any_value(i) for i in x.get("values", [])]
     if kind == "kvlistValue":
@@ -130,7 +157,11 @@ def any_value(v: Any) -> Any:
 
 
 def key_values(items: Any) -> dict[str, Any]:
-    return {i["key"]: any_value(i.get("value")) for i in items or [] if "key" in i}
+    return {
+        i["key"]: any_value(i.get("value"))
+        for i in items or []
+        if isinstance(i, dict) and "key" in i
+    }
 
 
 def seconds(t: Any) -> float | None:
@@ -225,7 +256,7 @@ def langsmith_span(r: dict[str, Any]) -> dict[str, Any]:
     attrs |= {f"metadata.{k}": v for k, v in metadata.items()}
     out = span(
         "LangSmith",
-        trace=r.get("trace_id") or path[0],
+        trace=r.get("trace_id") or (path[0] if path else None),
         id=r.get("id") or (path[-1] if path else None),
         parent=r.get("parent_run_id") or (path[-2] if len(path) > 1 else None),
         name=r.get("name"),
@@ -483,7 +514,10 @@ def step(s: dict[str, Any], t0: float) -> dict[str, Any]:
         else s["name"],
         "kind": kind,
         "at": round((start - t0) * 1000, 3) if start is not None else 0,
-        "ms": round((end - start) * 1000, 3) if start is not None and end is not None else None,
+        # A clock that ran backwards tells us nothing about how long a step took.
+        "ms": round((end - start) * 1000, 3)
+        if start is not None and end is not None and end >= start
+        else None,
         "error": s["error"] or first(a, "error.type"),
         "model": model,
         "tokens": {k: int(v) for k, v in tokens.items() if v is not None},
@@ -538,15 +572,20 @@ def attach_events(spans: list[dict[str, Any]], events: list[dict[str, Any]]) -> 
 SCORE = {"name": "name", "value": "score.value", "label": "score.label", "why": "explanation"}
 
 
-def to_traces(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Group spans by trace id, oldest trace first."""
+def to_traces(found: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Group spans by trace id, oldest first; also how many traces could not be put together."""
     spans = [s for s in found if "event" not in s]
     attach_events(spans, [s for s in found if "event" in s])
     groups: dict[str, dict[str, dict]] = {}
     for s in spans:
         groups.setdefault(s["trace"], {})[s["id"]] = s  # a span exported twice counts once
-    traces = [trace_row(tid, list(g.values())) for tid, g in groups.items()]
-    return sorted(traces, key=lambda t: t["started"] or "")
+    traces, lost = [], 0
+    for tid, g in groups.items():
+        try:
+            traces.append(trace_row(tid, list(g.values())))
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError):
+            lost += 1
+    return sorted(traces, key=lambda t: t["started"] or ""), lost
 
 
 def trace_row(tid: str, spans: list[dict[str, Any]]) -> dict[str, Any]:
@@ -559,14 +598,17 @@ def trace_row(tid: str, spans: list[dict[str, Any]]) -> dict[str, Any]:
         children.setdefault(s["parent"] if s["parent"] in ids else None, []).append(s)
     steps, seen = [], set()
 
-    def walk(parent: str | None, depth: int) -> None:
-        for s in children.get(parent, []):
-            if s["id"] not in seen:
-                seen.add(s["id"])
-                steps.append({**step(s, t0), "depth": depth})
-                walk(s["id"], depth + 1)
-
-    walk(None, 0)
+    # Spans whose parents form a loop have no top; start from each of those in turn.
+    ordered = [s for group in children.values() for s in group]
+    for top in [*children.get(None, []), *ordered]:
+        stack = [(top, 0)]
+        while stack:
+            s, depth = stack.pop()
+            if s["id"] in seen:
+                continue
+            seen.add(s["id"])
+            steps.append({**step(s, t0), "depth": depth})
+            stack += [(c, depth + 1) for c in reversed(children.get(s["id"], []))]
     roots = [s for s in steps if s["depth"] == 0] or steps
     models = [s for s in steps if s["kind"] == "model"]
     asked = answered = ""

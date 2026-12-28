@@ -1,6 +1,6 @@
 """Read the repo into one JSON-safe dict that the page renders.
 
-Nothing here writes to the repo. Files are read as they are on disk, so a half-written JSONL
+Nothing here writes to the repo. A file that can't be read is reported, not fatal. Files are read as they are on disk, so a half-written JSONL
 line (annotate.py rewrites its file after each trace) is skipped and picked up on the next poll.
 """
 
@@ -10,11 +10,13 @@ import json
 import math
 import re
 from datetime import datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from evals_book import findings
 from evals_book.metrics import agreement, bootstrap_corrected_pass_rate
-from evals_book.traces import read_traces
+from evals_book.traces import read_text, read_traces
 
 from . import fake
 
@@ -40,12 +42,13 @@ def clean(value: Any) -> Any:
 def read_rows(path: Path) -> tuple[list[dict[str, Any]], int]:
     """Rows of a JSONL file that parse as objects, and how many lines didn't."""
     rows, bad = [], 0
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    # Not splitlines(), which also breaks at characters that JSON allows inside a string.
+    for line in read_text(path).split("\n"):
         if not line.strip():
             continue
         try:
             row = json.loads(line)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             bad += 1
             continue
         if isinstance(row, dict):
@@ -123,49 +126,238 @@ def is_trace(row: dict[str, Any]) -> bool:
     return any(k in row for k in ("input", "output", "messages"))
 
 
-def datasets(root: Path) -> list[dict[str, Any]]:
-    """Every file of traces under data/, with <name>.annotations.jsonl beside it if any.
+VERDICTS = {
+    **dict.fromkeys(("true", "pass", "passed", "yes", "1"), True),
+    **dict.fromkeys(("false", "fail", "failed", "no", "0"), False),
+}
+
+
+def read_labels(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Annotations in one shape, the last one for each trace, and how many had no clear verdict.
+
+    A verdict is never guessed: ``bool("false")`` is True in Python, which would count a failure
+    as a pass.
+    """
+    out, unclear = {}, 0
+    for a in rows:
+        verdict = VERDICTS.get(str(a.get("passed")).strip().lower())
+        if verdict is None or a.get("id") is None:
+            unclear += 1
+            continue
+        modes = a.get("failure_modes")
+        modes = [modes] if isinstance(modes, str) else modes if isinstance(modes, list) else []
+        out[str(a["id"])] = {
+            "id": str(a["id"]),
+            "passed": verdict,
+            "note": str(a.get("note") or ""),
+            "failure_modes": list(dict.fromkeys(str(m).strip() for m in modes if m)),
+        }
+    return list(out.values()), unclear
+
+
+SIDE_FILES = (".annotations.jsonl", ".findings.jsonl", ".reviews.jsonl")
+_read: dict[Path, tuple[Any, tuple[list[dict[str, Any]], int]]] = {}
+
+
+def read_once(path: Path) -> tuple[list[dict[str, Any]], int]:
+    """read_traces, but only when the file has changed: saving a label shouldn't reread them all."""
+    st = path.stat()
+    stamp = (st.st_mtime_ns, st.st_size)
+    if path not in _read or _read[path][0] != stamp:
+        rows, bad = read_traces(path)
+        kept = []
+        for r in rows:
+            try:
+                kept += [clean(r)] if is_trace(r) else []
+            except RecursionError:  # nested hundreds of levels deep
+                bad += 1
+        _read[path] = (stamp, (kept, bad))
+    return _read[path][1]
+
+
+def load_set(root: Path, path: Path) -> dict[str, Any] | None:
+    """One file of traces with everything kept beside it, whole; None if it holds no traces."""
+    traces, bad = read_once(path)
+    if not traces:
+        return None
+    ann_path = path.with_suffix(".annotations.jsonl")
+    ann, ann_bad = read_rows(ann_path) if ann_path.exists() else ([], 0)
+    annotations, unclear = read_labels(ann)
+    found = findings.load(path, traces)
+    rel = path.relative_to(root).as_posix()
+    side = [ann_path, findings.path_for(path), findings.reviews_path(path)]
+    return {
+        "path": rel,
+        "name": path.stem,
+        "private": rel.startswith(PRIVATE_DIRS),
+        "total": len(traces),
+        "counts": count(traces, annotations),
+        "traces": traces,
+        "annotations": annotations,
+        "annotations_path": ann_path.relative_to(root).as_posix(),
+        "findings": found["findings"],
+        "health": health(traces, annotations, bad, ann_bad + unclear, len(ann) - ann_bad)
+        + found["problems"],
+        "bad_lines": bad + ann_bad,
+        "modified": max(p.stat().st_mtime for p in (path, *side) if p.exists()),
+    }
+
+
+def count(traces: list[dict[str, Any]], labels: list[dict[str, Any]]) -> dict[str, int]:
+    ids = {t["id"] for t in traces}
+    verdicts = [a["passed"] for a in labels if a["id"] in ids]
+    return {"pass": sum(verdicts), "fail": len(verdicts) - sum(verdicts)}
+
+
+def health(
+    traces: list[dict[str, Any]], labels: list[dict[str, Any]], bad: int, unclear: int, n_rows: int
+) -> list[dict[str, Any]]:
+    """Things about a file that would make its numbers wrong or misleading, worst first."""
+    out: list[dict[str, Any]] = []
+
+    def say(text: str, ids: list[str] | None = None) -> None:
+        out.append({"text": text, "ids": (ids or [])[:50]})
+
+    def n_of(n: int, one: str, many: str) -> str:
+        return f"{n:,} {one if n == 1 else many}"
+
+    ids = {t["id"] for t in traces}
+    if unclear:
+        say(f"{n_of(unclear, 'label', 'labels')} could not be read as pass or fail, so not counted")
+    if lost := [a["id"] for a in labels if a["id"] not in ids]:
+        say(
+            f"{n_of(len(lost), 'label belongs', 'labels belong')} to traces that are not in this "
+            f"file: {', '.join(lost[:3])}"
+        )
+    if bad:
+        say(f"{n_of(bad, 'line', 'lines')} in the traces file could not be read")
+    if twice := [t["id"] for t in traces if re.search(r" \(\d+\)$", t["id"])]:
+        say(
+            f"{n_of(len(twice), 'trace shares', 'traces share')} an id with an earlier one, and "
+            "a label under that id counts for the first only",
+            twice,
+        )
+    said: dict[tuple[str, str], list[str]] = {}
+    for t in traces:
+        if t.get("input") and t.get("output"):
+            said.setdefault((str(t["input"]), str(t["output"])), []).append(t["id"])
+    passed = {a["id"]: a["passed"] for a in labels}
+    split = [g for g in said.values() if len({passed[i] for i in g if i in passed}) > 1]
+    if split:
+        groups = n_of(len(split), "pair or group", "pairs or groups")
+        say(
+            f"{groups} of identical traces have both a pass and a fail label",
+            [i for g in split for i in g],
+        )
+    same = sum(len(g) - 1 for g in said.values())
+    if same:
+        extra = [i for g in said.values() for i in g[1:]]
+        say(f"{n_of(same, 'trace is an exact copy', 'traces are exact copies')} of another", extra)
+    empty = [t["id"] for t in traces if not (t.get("output") or t.get("messages"))]
+    if empty and len(empty) < len(traces):
+        say(f"{n_of(len(empty), 'trace has', 'traces have')} no answer recorded", empty)
+    elif empty:
+        say("No trace in this file has an answer recorded, so there is nothing to label")
+    if odd := [a["id"] for a in labels if a["passed"] and a["failure_modes"]]:
+        say(f"{n_of(len(odd), 'passing trace has', 'passing traces have')} a failure mode", odd)
+    for group in alike({m for a in labels for m in a["failure_modes"]}):
+        say(f"These failure modes look like the same one: {', '.join(group)}")
+    return out
+
+
+def alike(modes: set[str]) -> list[list[str]]:
+    """Groups of failure-mode names that differ only by case, punctuation or a small typo."""
+    key = {m: re.sub(r"[\W_]+", " ", m.lower()).strip() for m in modes}
+    groups: list[list[str]] = []
+    for m in sorted(modes)[:200]:
+        for g in groups:
+            a, b = key[m], key[g[0]]
+            # Names that differ in a number, such as "mode 1" and "mode 2", are meant to differ.
+            near = SequenceMatcher(None, a, b).ratio() >= 0.9 if min(len(a), len(b)) > 5 else False
+            if a == b or (near and re.findall(r"\d+", a) == re.findall(r"\d+", b)):
+                g.append(m)
+                break
+        else:
+            groups.append([m])
+    return [g for g in groups if len(g) > 1]
+
+
+def trace_files(root: Path) -> list[Path]:
+    return [
+        p
+        for p in sorted((root / "data").rglob("*.json*"))
+        if p.suffix in (".jsonl", ".json") and not p.name.endswith(SIDE_FILES) and p.is_file()
+    ]
+
+
+def datasets(root: Path, slim: bool = False) -> tuple[list[dict[str, Any]], list[str]]:
+    """Every file of traces under data/, and a line about each file that could not be used.
 
     A file can hold this repo's traces or spans in a standard format; see evals_book.traces.
+    ``slim`` shortens long texts; the page then asks for a whole trace when one is opened.
     """
-    out = []
-    for path in sorted((root / "data").rglob("*.json*")):
-        if path.name.endswith(".annotations.jsonl") or path.suffix not in (".jsonl", ".json"):
-            continue
-        rows, bad = read_traces(path)
-        traces = [r for r in rows if is_trace(r)]
-        if not traces:
-            continue
-        for i, t in enumerate(traces, 1):
-            t["id"] = str(t.get("id", f"line-{i}"))
-        ann_path = path.with_suffix(".annotations.jsonl")
-        ann, ann_bad = read_rows(ann_path) if ann_path.exists() else ([], 0)
-        annotations = [
-            {
-                "id": str(a["id"]),
-                "passed": bool(a["passed"]),
-                "note": str(a.get("note") or ""),
-                "failure_modes": [str(m) for m in a.get("failure_modes") or []],
-            }
-            for a in ann
-            if "id" in a and "passed" in a
-        ]
+    out, problems = [], []
+    for path in trace_files(root):
         rel = path.relative_to(root).as_posix()
-        stamps = [path.stat().st_mtime] + ([ann_path.stat().st_mtime] if ann_path.exists() else [])
-        out.append(
-            {
-                "path": rel,
-                "name": path.stem,
-                "private": rel.startswith(PRIVATE_DIRS),
-                "total": len(traces),
-                "traces": traces[:MAX_TRACES],
-                "annotations": annotations,
-                "annotations_path": ann_path.relative_to(root).as_posix(),
-                "bad_lines": bad + ann_bad,
-                "modified": max(stamps),
-            }
-        )
-    return out
+        try:
+            d = load_set(root, path)
+        except Exception as e:  # noqa: BLE001  any one file, however odd, must not take the page down
+            problems.append(f"{rel} could not be read: {type(e).__name__}: {e}"[:300])
+            continue
+        if d is None:
+            if path.stat().st_size and read_once(path)[1]:
+                problems.append(f"{rel} has no traces that could be read")
+            continue
+        # Too many to send: mostly labeled ones, so the charts have something to show, and some
+        # that are not, so there is always a next one to read. Totals still count everything.
+        labeled = {a["id"] for a in d["annotations"]}
+        keep = d["traces"]
+        if len(keep) > MAX_TRACES:
+            first = [t["id"] for t in keep if t["id"] in labeled]
+            rest = [t["id"] for t in keep if t["id"] not in labeled]
+            some = first[: max(MAX_TRACES * 3 // 4, MAX_TRACES - len(rest))]
+            chosen = set((some + rest)[:MAX_TRACES])
+            keep = [t for t in keep if t["id"] in chosen]
+        d["traces"] = [slimmed(t) for t in keep] if slim else keep
+        out.append(d)
+    return out, problems
+
+
+LONG = 3000
+STEP_KEYS = ("id", "parent", "name", "kind", "at", "ms", "error", "depth", "tokens", "model")
+
+
+def slimmed(t: dict[str, Any]) -> dict[str, Any]:
+    """A trace short enough to send thousands of; ``more`` marks one with parts left out."""
+    out, more = {}, False
+    for k, v in t.items():
+        if k == "steps" and t.get("format"):
+            out[k] = [{x: s.get(x) for x in STEP_KEYS} for s in v[:200]]
+            out["n_steps"], more = len(v), True
+        elif k in ("id", "tuple", "facets"):
+            out[k] = v
+        elif isinstance(v, str):
+            out[k] = v if len(v) <= LONG else v[:LONG] + "…"
+            more = more or len(v) > LONG
+        elif len(text := json.dumps(v, ensure_ascii=False)) > 2 * LONG:
+            if k == "messages" and isinstance(v, list):
+                out[k] = [short_message(m) for m in (v[:1] + v[-3:] if len(v) > 4 else v)]
+            elif k in ("input", "output"):
+                out[k] = text[:LONG] + "…"
+            more = True
+        else:
+            out[k] = v
+    if isinstance(t.get("output"), str) and len(t["output"]) > LONG:
+        out["output_length"] = len(t["output"])
+    return {**out, "more": True} if more else out
+
+
+def short_message(m: Any) -> Any:
+    if not isinstance(m, dict):
+        return str(m)[:LONG]
+    words = m.get("content")
+    words = words if isinstance(words, str) else json.dumps(words, ensure_ascii=False)
+    return {"role": m.get("role"), "content": words[:LONG]}
 
 
 def judge_check(rows: list[dict], human: dict[str, bool]) -> dict[str, Any] | None:
@@ -206,6 +398,13 @@ def judge_check(rows: list[dict], human: dict[str, bool]) -> dict[str, Any] | No
     return out
 
 
+def stamp_of(text: str) -> str | None:
+    try:
+        return datetime.strptime(text, "%Y%m%d-%H%M%S").isoformat()
+    except ValueError:
+        return None
+
+
 def runs(root: Path, sets: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Every folder in runs/ written by evals_book.tracking, newest first."""
     labels = {d["path"]: {a["id"]: a["passed"] for a in d["annotations"]} for d in sets}
@@ -223,7 +422,7 @@ def runs(root: Path, sets: list[dict[str, Any]]) -> list[dict[str, Any]]:
             {
                 "path": folder.relative_to(root).as_posix(),
                 "name": m[2] if m else folder.name,
-                "when": datetime.strptime(m[1], "%Y%m%d-%H%M%S").isoformat() if m else None,
+                "when": stamp_of(m[1]) if m else None,
                 "config": config,
                 "summary": summary if isinstance(summary, dict) else {},
                 "results": rows[:MAX_RESULTS],
@@ -235,10 +434,25 @@ def runs(root: Path, sets: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+_fakes: dict[str, tuple[Any, dict[str, Any]]] = {}
+
+
 def fake_layer(sets: list[dict[str, Any]]) -> dict[str, Any]:
     """Fake annotations by traces path, and fake runs to go with them. See fake.py."""
-    annotations, fake_runs = {}, []
+    out: dict[str, Any] = {"annotations": {}, "runs": []}
     for d in sets:
+        key = tuple((t["id"], str(t.get("tuple"))) for t in d["traces"])
+        if d["path"] not in _fakes or _fakes[d["path"]][0] != key:
+            _fakes[d["path"]] = (key, fake_set(d))
+        made = _fakes[d["path"]][1]
+        out["annotations"] |= made["annotations"]
+        out["runs"] += made["runs"]
+    return out
+
+
+def fake_set(d: dict[str, Any]) -> dict[str, Any]:
+    annotations, fake_runs = {}, []
+    if d:
         annotations[d["path"]], repeats = fake.labels(d["traces"], d["path"])
         human = {a["id"]: a["passed"] for a in annotations[d["path"]]}
         for name, rows, extra in (
@@ -323,17 +537,19 @@ def fingerprint(root: Path) -> str:
     return format(hash(tuple(watched(root))) & 0xFFFFFFFFFFFFFFFF, "016x")
 
 
-def collect(root: Path, include_private: bool = True, demo: Path | None = None) -> dict[str, Any]:
+def collect(
+    root: Path, include_private: bool = True, demo: Path | None = None, slim: bool = False
+) -> dict[str, Any]:
     book = json.loads((HERE / "book.json").read_text(encoding="utf-8"))
     dims = read_json(root / "chapters" / "ch03" / "dimensions.json")
-    sets = datasets(root)
+    sets, problems = datasets(root, slim)
     run_list = runs(root, sets)
     if not include_private:
         sets = [d for d in sets if not d["private"]]
-        run_list = []
+        run_list, problems = [], []
     fakes = fake_layer(sets)
     if demo:
-        demo_sets = datasets(demo)
+        demo_sets, _ = datasets(demo, slim)
         demo_runs = runs(demo, demo_sets)
         for item in (*demo_sets, *demo_runs):
             item["demo"] = True
@@ -346,6 +562,7 @@ def collect(root: Path, include_private: bool = True, demo: Path | None = None) 
             "concepts": json.loads((HERE / "concepts.json").read_text(encoding="utf-8")),
             "dimensions": dims if isinstance(dims, dict) else {},
             "datasets": sets,
+            "problems": problems,
             "runs": run_list,
             "fake": fakes,
             "research": research(root),

@@ -38,9 +38,10 @@
   const code = (t) => h("pre", { class: "scroll io" }, h("code", null, t));
   const msg = (m) => h("div", { class: "turn " + (m.role === "user" ? "user" : m.role === "assistant" ? "assistant" : "other") }, h("p", { class: "who" }, m.role),
     m.text && (/^[[{]/.test(m.text) ? code(m.text) : md(m.text)), m.calls.map((c) => h("div", null, h("p", { class: "small" }, "Asks to run ", h("strong", null, c.name)), code(c.args || "no arguments"))));
-  const silent = (x) => !x.messages_in.length && !x.messages_out.length && !x.input && !x.output && !x.docs.length;
+  const silent = (x) => x.messages_in && !x.messages_in.length && !x.messages_out.length && !x.input && !x.output && !x.docs.length;
 
   function stepDetail(x, t) {
+    if (!x.messages_in) return h("p", { class: "dim" }, "Loading this step.");
     const [name, what, ask] = ABOUT[x.kind], old = x.messages_in.length - 2, all = CC.ui.allMsgs || old < 2;
     return [
       h("div", { class: "row spread" }, h("h2", null, x.name), h("span", { class: "dim small" }, `${name}, ${took(x.ms)}`)),
@@ -79,22 +80,22 @@
       const { list, t, x } = now(), by = { ArrowRight: 1, ArrowLeft: -1 }[e.key], up = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[e.key];
       if (!t || !(by || up)) return;
       e.preventDefault();
-      if (by) turnTo(list, list.indexOf(t) + by);
+      if (by) turnTo(list, place(list, t) + by);
       else CC.set({ step: t.steps[Math.max(0, Math.min(t.steps.length - 1, t.steps.indexOf(x) + up))].id, allMsgs: false });
     },
     render() {
       const { ds, list, t, x } = now(), sample = SAMPLES.filter(([p]) => CC.state.datasets.some((d) => d.path === p));
-      const formats = sample.some(([p]) => p === ds?.path) && segs("format", sample, ds.path, (p) => { const at = list.indexOf(t), next = CC.state.datasets.find((d) => d.path === p).traces[at]; CC.set({ ds: p, f: {}, trace: next?.id, step: next?.steps[t.steps.indexOf(x)]?.id }); });
+      const formats = sample.some(([p]) => p === ds?.path) && segs("format", sample, ds.path, (p) => { const at = place(list, t), next = CC.state.datasets.find((d) => d.path === p).traces[at]; CC.set({ ds: p, f: {}, trace: next?.id, step: next?.steps[t.steps.indexOf(x)]?.id }); });
       if (!t) return h("div", null, h("div", { class: "pad stack" }, h("h1", null, "What a trace is made of"), h("p", { css: { "max-width": "64ch" } }, ds ? `${ds.name} holds one question and one answer per trace, so there are no steps to look inside.` : "No traces yet.", " Real apps record every step: each model call, search and tool. The samples here are made up and small enough to read in full."),
         sample.length > 0 && h("div", null, h("button", { class: "btn", id: "samples", on: { click: () => CC.set({ ds: sample[0][0], trace: null, step: null, f: {} }) } }, "Open the sample traces"))), h("div", { class: "plate" }, capture()));
-      const at = list.indexOf(t), names = ["OpenTelemetry", "OpenInference", "LangSmith"], mine = names.indexOf(t.format), raw = Object.entries(x.raw);
-      const rows = FIELDS.filter(([, kinds]) => kinds === "*" || kinds.split(" ").includes(x.kind));
+      const at = place(list, t), names = ["OpenTelemetry", "OpenInference", "LangSmith"], mine = names.indexOf(t.format), raw = Object.entries(x.raw || {});
+      const rows = !x.messages_in ? [] : FIELDS.filter(([, kinds]) => kinds === "*" || kinds.split(" ").includes(x.kind));
       const time = timeBy(t), total = time.reduce((a, [, v]) => a + v, 0);
       return h("div", null,
         h("div", { class: "hero anat" }, h("div", { class: "row spread" }, h("div", { class: "row" }, formats, h("span", { class: "dim small" }, formats ? "The same made-up trace, as each format records it" : `${ds.name}, ${t.format}`)),
-          h("div", { class: "row tight" }, h("button", { class: "btn", id: "a-prev", disabled: at === 0, on: { click: () => turnTo(list, at - 1) } }, "Previous"), h("select", { id: "a-pick", "aria-label": "Trace", on: { change: (e) => turnTo(list, +e.target.value) } }, list.map((y, i) => h("option", { value: i, selected: y === t }, `${i + 1}. ${(txt(y.input) || `${y.id}, no text recorded`).slice(0, 60)}`))), h("button", { class: "btn", id: "a-next", disabled: at === list.length - 1, on: { click: () => turnTo(list, at + 1) } }, "Next"))),
+          h("div", { class: "row tight" }, h("button", { class: "btn", id: "a-prev", disabled: at === 0, on: { click: () => turnTo(list, at - 1) } }, "Previous"), h("select", { id: "a-pick", "aria-label": "Trace", on: { change: (e) => turnTo(list, +e.target.value) } }, list.slice(0, 500).map((y, i) => h("option", { value: i, selected: y.id === t.id }, `${i + 1}. ${(txt(y.input) || `${y.id}, no text recorded`).slice(0, 60)}`))), h("button", { class: "btn", id: "a-next", disabled: at === list.length - 1, on: { click: () => turnTo(list, at + 1) } }, "Next"))),
           h("div", { class: "ends" }, h("div", null, h("p", { class: "dim small" }, "Asked"), h("p", { class: "clip say" }, txt(t.input) || "Not recorded")), h("div", null, h("p", { class: "dim small" }, "Answered"), h("p", { class: "clip say" }, txt(t.output) || "Not recorded"))),
-          h("dl", { class: "stats" }, [["Time", took(t.ms)], ["Steps", t.steps.length], ["Tokens in", t.tokens.in ?? "n/a"], ["Tokens out", t.tokens.out ?? "n/a"], ["Failed steps", t.steps.filter((y) => y.error).length]].map(([a, b]) => h("div", null, h("dt", null, a), h("dd", { class: "num" }, fmt(b)))))),
+          h("dl", { class: "stats" }, [["Time", took(t.ms)], ["Steps", t.n_steps ?? t.steps.length], ["Tokens in", t.tokens.in ?? "n/a"], ["Tokens out", t.tokens.out ?? "n/a"], ["Failed steps", t.steps.filter((y) => y.error).length]].map(([a, b]) => h("div", null, h("dt", null, a), h("dd", { class: "num" }, fmt(b)))))),
         h("div", { class: "plate" },
           panel({ id: "steps", title: "Steps over time", w: 7, sub: "Click a step to look inside. Up and down move between steps, left and right between traces.", table: { cols: ["Step", "Kind", "Starts at", "Takes", "Tokens in", "Tokens out", "Error"], rows: t.steps.map((y) => [y.name, ABOUT[y.kind][0], took(y.at), took(y.ms), y.tokens.in ?? "", y.tokens.out ?? "", y.error || ""]) } },
             waterfall(t, { current: x, open: (y) => CC.set({ step: y.id, allMsgs: false }) }), waterKey(t),
@@ -111,8 +112,9 @@
           capture()));
     } });
 
+  const place = (list, t) => list.findIndex((y) => y.id === t.id);
   function now() {
-    const ds = CC.dataset(), list = (ds?.traces || []).filter((t) => t.steps?.length), t = list.find((y) => y.id === CC.ui.trace) || list[0];
+    const ds = CC.dataset(), list = (ds?.traces || []).filter((t) => stepsOf(t)?.length), t = CC.full(ds, list.find((y) => y.id === CC.ui.trace) || list[0]);
     return { ds, list, t, x: t && (t.steps.find((y) => y.id === CC.ui.step) || t.steps[0]) };
   }
   function turnTo(list, i) { const t = list[Math.max(0, Math.min(list.length - 1, i))]; CC.set({ trace: t.id, step: null, allMsgs: false, f: {} }); }

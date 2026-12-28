@@ -1,6 +1,7 @@
 # Command center
 
-A local dashboard for working through the book. It reads the repo and never writes to it.
+A local dashboard for working through the book. It reads the repo, and writes only one thing: your
+keep or dismiss decision on an agent's finding.
 
 ```bash
 uv run python -m evals_book.command_center          # opens http://127.0.0.1:8321
@@ -17,7 +18,7 @@ next to `annotate.py`.
 | Traces | Every file of traces under `data/`, and `<name>.annotations.jsonl` beside it |
 | Anatomy | Any trace recorded as steps: what ran when, what each step held, and what OpenTelemetry, OpenInference and LangSmith call it |
 | Space | The picked trace set in 3D: every combination as a tower, paths to each outcome, set against set, look-alikes, and repeated attempts |
-| Insights | Pass rate, failure modes, coverage and failures by dimension, for the picked trace set |
+| Insights | Findings from agents, pass rate, failure modes, coverage and failures by dimension, for the picked trace set |
 | Judges | Runs whose judge verdicts can be compared with human labels, and a judge lab |
 | Concepts | `concepts.json` here, linked to the book's section titles |
 | Research | `research/README.md`, then each topic's `README.md` and `report.md` |
@@ -41,6 +42,40 @@ next to `annotate.py`.
   Log a second such run with another model or prompt in its config and the two sit side by side.
 - **Comparing trace sets:** sets with the same dimensions can be laid over each other in Space. They
   are matched by combination, never by `id`, because ids restart in every generated set.
+
+## Agents and findings
+
+You see a few claims; an agent can read everything. "Copy prompt for an agent" on the Insights page
+gives Claude Code, or any agent that can run commands in this repo, what it needs. It works through
+`evals_book.findings`:
+
+| Command | For |
+|---|---|
+| `guide FILE` | Instructions for the agent |
+| `brief FILE` | The whole set in about a page of JSON, whatever its size |
+| `traces FILE --label fail --where intent=refund --limit 20 [--full]` | Reading traces in pages |
+| `trace FILE ID` | One whole trace |
+| `add FILE < findings.jsonl` | Handing back claims, each with quotes |
+| `export FILE [--json] [--include-text]` | The findings you kept, with numbers and caveats |
+
+- Quotes are searched for in the trace. A finding with a quote that isn't there is refused, and one
+  whose trace changed later is set aside as "can't be checked".
+- Findings are not labels. They never change a rate, and one that carries a verdict is refused.
+- They stay hidden until you've labeled 20 traces (or all, in a smaller set), so that you form your
+  own view first. "Show them now" skips the wait.
+- They are kept beside the traces in `<name>.findings.jsonl`, and your decisions in
+  `<name>.reviews.jsonl`, so both are private when the traces are.
+- An export leaves out quotes unless you add `--include-text`. Still read the claims before you
+  share it.
+
+## Large and messy files
+
+- A file that can't be read is named on the Overview page; the others still load.
+- "Things to check" on the Insights page lists what would make the numbers wrong: labels with no
+  clear verdict, labels for missing traces, repeated ids, copies, look-alike failure modes.
+- A set over 2,000 traces is drawn in part, and says so. Its pass rate and labeled count use all of
+  it. Long texts are shortened until you open the trace.
+- A dimension with more than 14 values keeps its most common 13, and counts the rest together.
 
 ## Fake labels
 

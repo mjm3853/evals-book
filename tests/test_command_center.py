@@ -183,3 +183,53 @@ def test_research_topics(repo):
 
 def test_no_research_folder(repo):
     assert collect(repo)["research"] == {"overview": "", "topics": []}
+
+
+def test_messy_files_are_reported_not_fatal(repo):
+    raw = repo / "data/raw"
+    (raw / "deep.jsonl").write_text(
+        '{"id":"d","input":"q","output":' + "[" * 5000 + "]" * 5000 + '}\n{"id":"e","input":"q"}'
+    )
+    (raw / "folder.jsonl").mkdir()
+    (raw / "gone.jsonl").symlink_to("/nowhere")
+    (raw / "half.json").write_bytes(b"\x00\x93 not json")
+    (raw / "wide.jsonl").write_bytes('{"input": "é", "output": "a"}'.encode("utf-16"))
+    write_jsonl(
+        [{"id": "0", "input": "q", "output": "a"}, {"id": 0, "input": "q", "output": "b"}],
+        raw / "twice.jsonl",
+    )
+    write_jsonl(
+        [
+            {"id": "0", "passed": "false", "failure_modes": "Made up"},
+            {"id": "0 (2)", "passed": None},
+            {"id": "ghost", "passed": False, "failure_modes": ["made_up"]},
+        ],
+        raw / "twice.annotations.jsonl",
+    )
+    state = collect(repo, slim=True)
+    sets = {d["name"]: d for d in state["datasets"]}
+    assert len(state["problems"]) == 1 and "half.json" in state["problems"][0]
+    assert [t["id"] for t in sets["deep"]["traces"]] == ["e"] and sets["deep"]["health"]
+    assert sets["wide"]["traces"][0] == {"input": "é", "output": "a", "id": "line-1"}
+    twice = sets["twice"]
+    assert [t["id"] for t in twice["traces"]] == ["0", "0 (2)"]
+    # bool("false") is True; a failure must never be read as a pass.
+    assert twice["annotations"][0]["passed"] is False
+    assert twice["counts"] == {"pass": 0, "fail": 1}
+    said = " ".join(h["text"] for h in twice["health"])
+    for words in ("could not be read as pass or fail", "ghost", "share", "Made up, made_up"):
+        assert words in said
+
+
+def test_large_sets_are_trimmed_but_counted_whole(repo):
+    rows = [{"id": i, "input": f"q{i}", "output": "w" * 9000} for i in range(3000)]
+    write_jsonl(rows, repo / "data/raw/big.jsonl")
+    write_jsonl(
+        [{"id": i, "passed": i % 2 == 0} for i in range(2500)],
+        repo / "data/raw/big.annotations.jsonl",
+    )
+    big = next(d for d in collect(repo, slim=True)["datasets"] if d["name"] == "big")
+    assert len(big["traces"]) == 2000 and big["total"] == 3000
+    assert big["counts"] == {"pass": 1250, "fail": 1250}
+    assert big["traces"][-1]["id"] == "2999"  # some unlabeled ones are always there to read
+    assert len(big["traces"][0]["output"]) < 4000 and big["traces"][0]["more"]

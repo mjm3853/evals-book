@@ -25,7 +25,7 @@ def show(trace: dict, idx: int, total: int) -> None:
     for key in SHOWN_FIRST:
         if key in trace:
             print(f"\n--- {key} ---\n{textwrap.fill(str(trace[key]), 100)}")
-    if trace.get("steps"):
+    if trace.get("steps") and trace.get("format"):
         print(f"\n--- steps ---\n{outline(trace)}")
         return
     rest = {k: v for k, v in trace.items() if k not in (*SHOWN_FIRST, "id")}
