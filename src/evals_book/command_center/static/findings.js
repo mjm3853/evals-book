@@ -2,13 +2,7 @@
    few at a time, checks the quotes, and keeps or dismisses each. They never change a number. */
 "use strict";
 {
-  /* Reading someone else's theory first changes what you notice, so findings wait until you have
-     labeled some traces yourself. */
-  const START = 20;
-  const mine = (ds) => ds.counts ? ds.counts.pass + ds.counts.fail : ds.annotations.length;
-  const held = (ds) => mine(ds) < Math.min(START, ds.total) && !CC.ui.early?.[ds.path];
   const seenIn = (f) => uniq(f.evidence.map((e) => e.id));
-  const openAll = (ds) => link("Show them now", () => CC.set({ early: { ...CC.ui.early, [ds.path]: true } }));
   const waiting = (ds) => (ds?.findings || []).filter((f) => f.decision === "undecided" && !f.wrong.length);
 
   async function decide(ds, f, decision) {
@@ -48,7 +42,6 @@
     const now = groups[tab] || groups.undecided;
     return panel({ title: "Findings from agents", w: 12, sub: "Claims to check, not labels. They never change a number on this page.", action: CC.live && !ds.demo && h("div", { class: "row" }, h("button", { class: "btn", id: "ask", tip: "Copies a prompt for Claude Code or another agent working in this repo", on: { click: (e) => copy(e.currentTarget, () => prompt(ds)) } }, "Copy prompt for an agent"), h("button", { class: "btn", id: "report", tip: "Numbers, caveats and the findings you kept, as Markdown. Quotes from traces are left out.", on: { click: (e) => copy(e.currentTarget, () => report(ds)) } }, "Copy report")) },
       !all.length ? h("p", { class: "dim" }, "None yet. An agent can read the whole set and bring back a few claims, each with quotes that are checked against the traces.")
-      : held(ds) ? h("p", null, `${plural(all.length, "finding")} waiting. They stay hidden until you've labeled ${Math.min(START, ds.total)} traces, so they don't steer what you notice. `, openAll(ds))
       : [segs("ftab", tabs, groups[tab] ? tab : "undecided", (v) => CC.set({ ftab: v })), now.length ? few("find-" + tab, now, 3, (fs) => h("div", { class: "findings" }, fs.map((f) => card(ds, f)))) : h("p", { class: "dim" }, "Nothing here.")]);
   };
 
@@ -58,7 +51,7 @@
     const out = [], lost = CC.state.problems || [], wait = waiting(ds);
     if (lost.length) out.push([lost.length === 1 ? lost[0] : `${plural(lost.length, "file")} in data/ could not be read`, "See which", () => CC.go("insights", { health: true })]);
     if (ds.health?.length) out.push([ds.health[0].text + (ds.health.length > 1 ? `, and ${ds.health.length - 1} more to check` : ""), "Look", () => CC.go("insights", { health: true })]);
-    if (wait.length && !held(ds)) out.push([wait.length === 1 ? `An agent found: ${wait[0].claim}` : `${wait.length} findings to decide on. First: ${wait[0].claim}`, "Decide", () => CC.go("insights", { ftab: "undecided" })]);
+    if (wait.length) out.push([wait.length === 1 ? `An agent found: ${wait[0].claim}` : `${wait.length} findings to decide on. First: ${wait[0].claim}`, "Decide", () => CC.go("insights", { ftab: "undecided" })]);
     return out.length > 0 && h("section", { class: "needs", "aria-label": "Needs you" }, out.map(([t, label, go]) => h("div", { class: "row spread" }, h("span", { class: "clip" }, t), h("button", { class: "btn", on: { click: go } }, label))));
   };
 
@@ -73,7 +66,9 @@
   /* Traces: which findings quote this one. */
   CC.findingsOn = (r) => {
     const ds = CC.dataset(), hit = (ds.findings || []).filter((f) => f.decision !== "dismiss" && !f.wrong.length && f.evidence.some((e) => e.id === r.id));
-    if (!hit.length || (r.verdict === "todo" && !CC.ui.early?.[ds.path])) return null;
+    if (!hit.length) return null;
+    /* Someone else's reading changes what you notice, so on a trace you haven't judged it waits for a click. */
+    if (r.verdict === "todo" && CC.ui.peek !== r.id) return h("div", null, link(`Show ${plural(hit.length, "finding")} that ${hit.length === 1 ? "quotes" : "quote"} this trace`, () => CC.set({ peek: r.id })));
     return h("div", { class: "stack tight" }, h("h3", null, "Findings that quote this trace"), hit.slice(0, 3).map((f) => h("div", null, link(f.claim, () => CC.go("insights", { ftab: f.decision, finding: f.id })))));
   };
 }
