@@ -155,7 +155,7 @@ def read_labels(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     return list(out.values()), unclear
 
 
-SIDE_FILES = (".annotations.jsonl", ".findings.jsonl", ".reviews.jsonl")
+SIDE_FILES = (".annotations.jsonl", ".findings.jsonl", ".reviews.jsonl", ".prereview.jsonl")
 _read: dict[Path, tuple[Any, tuple[list[dict[str, Any]], int]]] = {}
 
 
@@ -185,7 +185,12 @@ def load_set(root: Path, path: Path) -> dict[str, Any] | None:
     annotations, unclear = read_labels(ann)
     found = findings.load(path, traces)
     rel = path.relative_to(root).as_posix()
-    side = [ann_path, findings.path_for(path), findings.reviews_path(path)]
+    side = [
+        ann_path,
+        findings.path_for(path),
+        findings.reviews_path(path),
+        findings.prereview_path(path),
+    ]
     return {
         "path": rel,
         "name": path.stem,
@@ -196,6 +201,7 @@ def load_set(root: Path, path: Path) -> dict[str, Any] | None:
         "annotations": annotations,
         "annotations_path": ann_path.relative_to(root).as_posix(),
         "findings": found["findings"],
+        "prereview": findings.load_prereview(path, traces),
         "health": health(traces, annotations, bad, ann_bad + unclear, len(ann) - ann_bad)
         + found["problems"],
         "bad_lines": bad + ann_bad,
