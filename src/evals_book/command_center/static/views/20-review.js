@@ -148,9 +148,12 @@
     return x && h("div", { class: "row small hint" }, h("span", null, x[2]), h("button", { class: "btn", id: "hint-on", on: { click: () => { close(x[0]); toggle(x[0]); } } }, "Turn on"), link("Not now", () => { close(x[0]); CC.set({}); }));
   }
 
+  const keyed = (name, key) => [name, h("kbd", { "aria-hidden": "true" }, key)];
+  /* The keys that aren't on a button. They change with the tools that are on. */
+  const keyList = (r) => h("p", { class: "dim small keys" }, [["N", "write a note"], ["U", "undo"], ["← →", "previous, next"], ...(has("modes") && r.verdict !== "pass" ? [["1 to 9", "failure names"]] : []), ...(has("quote") ? [["Q", "quote selected text"]] : []), ["Esc", "leave the note"]].map(([a, b]) => h("span", null, h("kbd", null, a), " " + b)));
+
   function toolbox() {
-    return h("div", { class: "tools" }, h("p", { class: "dim small" }, "All optional. Turn on what helps."), TOOLS.map(([id, name, why]) => h("button", { id: "tool-" + id, "aria-pressed": String(has(id)), on: { click: () => toggle(id) } }, h("span", { class: "box" + (has(id) ? " on" : "") }), h("span", null, h("strong", null, name), h("span", { class: "dim small" }, why)))),
-      h("p", { class: "dim small keys" }, [["P", "pass"], ["F", "fail"], ["S", "skip"], ["U", "undo"], ["N", "write a note"], ["← →", "previous, next"], ...(has("modes") ? [["1 to 9", "failure names"]] : []), ...(has("quote") ? [["Q", "quote"]] : [])].map(([a, b]) => h("span", null, h("kbd", null, a), " " + b))));
+    return h("div", { class: "tools" }, h("p", { class: "dim small" }, "All optional. Turn on what helps."), TOOLS.map(([id, name, why]) => h("button", { id: "tool-" + id, "aria-pressed": String(has(id)), on: { click: () => toggle(id) } }, h("span", { class: "box" + (has(id) ? " on" : "") }), h("span", null, h("strong", null, name), h("span", { class: "dim small" }, why)))));
   }
 
   function secondLook(ds, rows, again) {
@@ -165,6 +168,7 @@
     key(e) {
       const k = e.key.toLowerCase(), go = { p: () => judge(true), f: () => judge(false), s: skip, u: undo, z: undo, n: () => document.getElementById("rv-note")?.focus(), arrowright: () => step(1), arrowleft: () => step(-1), q: () => has("quote") && quote() }[k];
       if (e.repeat) return;
+      if (k === "enter") { const x = now(); if (document.activeElement === document.body && !x.again && x.r?.a) { e.preventDefault(); keep(); } return; }
       if (go) { e.preventDefault(); go(); }
       else if (has("modes") && /^[1-9]$/.test(k)) { const m = names(now().rows)[k - 1]; if (m) { e.preventDefault(); tag(m); } }
     },
@@ -197,8 +201,9 @@
             h("input", { type: "text", id: "rv-mode", placeholder: list.length ? "New name" : "Name this failure, then Enter", "aria-label": "New failure name", on: { keydown: (e) => { const v = e.target.value.trim().toLowerCase().replace(/\s+/g, "_"); if (e.key === "Enter" && v) { e.preventDefault(); e.target.value = ""; if (!d.modes.includes(v)) tag(v); } if (e.key === "Escape") e.target.blur(); } } })),
           h("div", { class: "act" },
             again ? h("p", { class: "dim" }, "Your first answer is hidden.") : h("textarea", { id: "rv-note", rows: 1, placeholder: seen === "fail" ? "What went wrong? Your own words, or leave it empty" : "Add a note (optional)", "aria-label": "Note", value: d.note, on: { input: (e) => write(ds, r, { note: e.target.value }), keydown: (e) => { if (e.key === "Escape") e.target.blur(); if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); r.a ? keep() : e.target.blur(); } } } }),
-            h("div", { class: "row" }, h("button", { class: "btn say pass", id: "rv-pass", "aria-pressed": String(seen === "pass"), on: { click: () => judge(true) } }, "Pass"), h("button", { class: "btn say fail", id: "rv-fail", "aria-pressed": String(seen === "fail"), on: { click: () => judge(false) } }, "Fail"),
-              !again && (r.a ? h("button", { class: "btn say", id: "rv-next", on: { click: () => keep() } }, "Next") : h("button", { class: "btn say", id: "rv-skip", on: { click: skip } }, "Skip")))),
+            h("div", { class: "row" }, h("button", { class: "btn say pass", id: "rv-pass", "aria-pressed": String(seen === "pass"), on: { click: () => judge(true) } }, keyed("Pass", "P")), h("button", { class: "btn say fail", id: "rv-fail", "aria-pressed": String(seen === "fail"), on: { click: () => judge(false) } }, keyed("Fail", "F")),
+              !again && (r.a ? h("button", { class: "btn say", id: "rv-next", on: { click: () => keep() } }, keyed("Next", "Enter")) : h("button", { class: "btn say", id: "rv-skip", on: { click: skip } }, keyed("Skip", "S"))))),
+          !again && keyList(r),
           !k.done && h("p", { class: "dim small" }, "Would you be happy to send this answer to a real person? Go with your first reading. You can change it later.")));
     } });
   /* Names in use, most common first, plus any used since the page opened. */
