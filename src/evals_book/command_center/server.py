@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from evals_book import findings
+from evals_book.annotation import put_annotation
 
 from .state import collect, fingerprint, load_set, trace_files
 
@@ -67,6 +68,26 @@ def export(root: Path, out: Path, include_private: bool = False, demo: Path | No
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(html.replace("<!--scripts-->", tags).encode("utf-8", "replace"))
     return out
+
+
+def save_label(d: dict[str, Any], traces: Path, body: dict[str, Any]) -> None:
+    """Write one label beside the traces, in the shape chapters/ch03/annotate.py uses."""
+    if body["id"] not in {t["id"] for t in d["traces"]}:
+        raise ValueError("no trace has that id")
+    label = body["label"]
+    if label is not None:
+        note, modes = label.get("note", ""), label.get("failure_modes", [])
+        if type(label.get("passed")) is not bool or not isinstance(note, str):
+            raise ValueError("a label needs passed (true or false) and a note")
+        if not isinstance(modes, list) or not all(isinstance(m, str) for m in modes):
+            raise ValueError("failure_modes must be a list of names")
+        names = [re.sub(r"\s+", "_", m.strip().lower()) for m in modes]
+        label = {
+            "passed": label["passed"],
+            "note": note.strip(),
+            "failure_modes": list(dict.fromkeys(n for n in names if n)),
+        }
+    put_annotation(traces.with_suffix(".annotations.jsonl"), body["id"], label)
 
 
 def make_server(root: Path, port: int, demo: Path | None = None) -> ThreadingHTTPServer:
@@ -132,22 +153,28 @@ def make_server(root: Path, port: int, demo: Path | None = None) -> ThreadingHTT
             return self.reply(404, b"Not found", "text/plain")
 
         def do_POST(self) -> None:
-            """Save what the reader decided about a finding: the only thing the page writes."""
+            """Save the reader's own label for a trace, or decision about a finding. Nothing else."""
             port = self.server.server_port
             here = {f"http://{h}:{port}" for h in ("127.0.0.1", "localhost")}
             kind = self.headers.get("Content-Type") or ""
             # Browsers always name the sending page here, and other sites can't fake it.
             if self.headers.get("Origin") not in here or not kind.startswith("application/json"):
-                return self.reply(403, b"Only this page can save a review.", "text/plain")
+                return self.reply(403, b"Only this page can save.", "text/plain")
             try:
                 size = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(min(size, 10_000)))
+                body = json.loads(self.rfile.read(min(size, 100_000)))
                 d = whole_set(str(body["set"]))
-                if self.path != "/api/review" or not d:
+                if self.path not in ("/api/review", "/api/label") or not d:
                     return self.reply(404, b"Not found", "text/plain")
-                base = root if (root / d["path"]).is_file() else demo
-                findings.review(base / d["path"], str(body["id"]), str(body["decision"]))
-            except (ValueError, KeyError, TypeError) as e:
+                path = (root if (root / d["path"]).is_file() else demo) / d["path"]
+                with lock:
+                    if self.path == "/api/review":
+                        findings.review(path, str(body["id"]), str(body["decision"]))
+                    elif demo and path.is_relative_to(demo):
+                        raise ValueError("the built-in example can't be labeled")
+                    else:
+                        save_label(d, path, body)
+            except (OSError, ValueError, KeyError, TypeError) as e:
                 return self.reply(400, str(e).encode(), "text/plain")
             return self.reply(200, b"{}", "application/json")
 

@@ -13,7 +13,7 @@ import json
 import textwrap
 from pathlib import Path
 
-from evals_book.annotation import known_modes, load_annotations, pending, save_annotations
+from evals_book.annotation import known_modes, load_annotations, pending, put_annotation
 from evals_book.traces import outline, read_traces
 
 SHOWN_FIRST = ("input", "output")
@@ -61,6 +61,8 @@ def main() -> None:
     print(f"{len(annotations)} annotated, {len(todo)} to go. Writing to {out}")
 
     for i, trace in enumerate(todo, len(annotations) + 1):
+        if str(trace["id"]) in annotations:
+            continue
         show(trace, i, len(traces))
         while (verdict := input("\n(p)ass / (f)ail / (s)kip / (q)uit: ").strip().lower()) not in {
             "p",
@@ -76,13 +78,10 @@ def main() -> None:
         passed = verdict == "p"
         note = input("Note (what went wrong, in your own words): " if not passed else "Note: ")
         modes = [] if passed else ask_modes(known_modes(annotations))
-        annotations[str(trace["id"])] = {
-            "id": trace["id"],
-            "passed": passed,
-            "note": note.strip(),
-            "failure_modes": modes,
-        }
-        save_annotations(annotations, out)
+        label = {"passed": passed, "note": note.strip(), "failure_modes": modes}
+        # One label at a time, so labels saved meanwhile on the Review page are kept.
+        put_annotation(out, str(trace["id"]), label)
+        annotations = load_annotations(out)
 
     print(f"\nDone for now: {len(annotations)}/{len(traces)} annotated in {out}")
 

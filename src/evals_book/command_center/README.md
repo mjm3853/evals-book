@@ -1,20 +1,21 @@
 # Command center
 
-A local dashboard for working through the book. It reads the repo, and writes only one thing: your
-keep or dismiss decision on an agent's finding.
+A local dashboard for working through the book. It reads the repo, and writes only what you
+decide on the page: your labels, and whether you keep or dismiss an agent's finding.
 
 ```bash
 uv run python -m evals_book.command_center          # opens http://127.0.0.1:8321
 uv run python -m evals_book.command_center --demo   # adds a made-up, labeled example
 ```
 
-The page refreshes itself within a couple of seconds when a file changes, so you can keep it open
-next to `annotate.py`.
+The page refreshes itself within a couple of seconds when a file changes, so labels made with
+`annotate.py` show up too. Both write the same file, one label at a time.
 
 | Page | What it reads |
 |---|---|
 | Overview | Where the picked traces are in the eval loop, what needs you, and ways in |
 | Book | Section ticks, notes and exercise log in `chapters/chNN/notes.md` |
+| Review | One trace at a time: pass or fail, an optional note, and tools to switch on later |
 | Traces | Every file of traces under `data/`, and `<name>.annotations.jsonl` beside it |
 | Anatomy | Any trace recorded as steps: what ran when, what each step held, and what OpenTelemetry, OpenInference and LangSmith call it |
 | Space | The picked trace set in 3D: every combination as a tower, paths to each outcome, set against set, look-alikes, and repeated attempts |
@@ -42,6 +43,16 @@ next to `annotate.py`.
   Log a second such run with another model or prompt in its config and the two sit side by side.
 - **Comparing trace sets:** sets with the same dimensions can be laid over each other in Space. They
   are matched by combination, never by `id`, because ids restart in every generated set.
+
+## Reviewing
+
+Read, press Pass or Fail, move on. A fail waits for a note first, which can stay empty. Everything
+else is off until you turn it on under Tools: naming failures, quoting text, choosing what comes
+next, details, and a second look that tests whether you agree with yourself. That last one never
+changes your labels. Keys: P, F, S to skip, U to undo, N for a note, arrows to move.
+
+Labels are saved to `<name>.annotations.jsonl` beside the traces. The server accepts them only from
+its own page.
 
 ## Agents and findings
 

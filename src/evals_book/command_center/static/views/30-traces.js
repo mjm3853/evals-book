@@ -23,6 +23,19 @@
   const turnText = (c) => typeof c === "string" ? md(c) : Array.isArray(c) ? c.map((b) => b?.type === "text" ? md(txt(b.text)) : h("pre", { class: "scroll", css: { margin: 0 } }, h("code", null, txt(b)))) : c == null ? null : h("pre", { class: "scroll", css: { margin: 0 } }, h("code", null, txt(c)));
   const turn = (who, body, cls) => h("div", { class: "turn " + cls }, h("p", { class: "who" }, who), body);
 
+  /* What was said, with the steps in between when the trace has them. */
+  CC.conversation = (r, open) => {
+    const t = CC.full(CC.dataset(), r.t), steps = stepsOf(r.t), { messages, input, output } = t;
+    const run = () => h("div", { class: "stack tight" }, h("div", { class: "row spread" }, h("h3", null, `${plural(r.t.n_steps ?? steps.length, "step")}, ${took(r.t.ms)}`), waterKey(r.t)), waterfall(r.t, { open: (x) => CC.go("anatomy", { trace: r.id, step: x.id, allMsgs: false }) }), h("p", { class: "dim small" }, "Click a step to see what went in and what came out."));
+    const did = steps && uniq(steps.filter((x) => x.kind === "tool" || x.kind === "retrieval").map((x) => x.name)), bad = steps && steps.filter((x) => x.error).length;
+    return [
+      steps && !input && !output && h("p", { class: "note plain" }, noText(r.t)),
+      Array.isArray(messages) ? messages.map((m) => turn(txt(m?.role || "message"), [turnText(m?.content), m?.tool_calls && turnText(m.tool_calls)], m?.role === "user" ? "user" : m?.role === "assistant" ? "assistant" : "other")) : null,
+      input != null && (input || !steps) && turn("User", turnText(input), "user"),
+      steps && (open ? run() : h("details", { class: "did", open: !!CC.ui.didOpen, on: { toggle: (e) => { CC.ui.didOpen = e.currentTarget.open; CC.save(); } } }, h("summary", null, did.length ? `Used ${did.slice(0, 4).join(", ")}${did.length > 4 ? " and more" : ""}` : "Answered without tools", bad > 0 && `. ${plural(bad, "step")} failed`), run())),
+      output != null && (output || !steps) && turn("Assistant", turnText(output), "assistant")];
+  };
+
   function detail(r, rows, list) {
     const { id, tuple: tup, input, output, messages, more, n_steps, output_length, ...others } = CC.full(CC.dataset(), r.t), { conversation } = others, steps = stepsOf(r.t), rest = steps ? {} : others, at = list.indexOf(r), dims = Object.entries(r.tuple), real = Object.entries(r.own).filter(([, v]) => v);
     const talk = conversation ? rows.filter((x) => x.t.conversation === conversation) : [];
@@ -34,14 +47,11 @@
         h("button", { class: "btn", id: "prev", disabled: at <= 0, on: { click: () => move(-1) } }, "Previous"), h("button", { class: "btn", id: "next", disabled: at >= list.length - 1, on: { click: () => move(1) } }, "Next"))),
       real.length > 0 && h("div", { class: "row tight" }, real.map(([d, v]) => r.tuple[d] ? h("button", { class: "tag", tip: `Show every trace with ${d}: ${r.tuple[d]}`, on: { click: () => CC.filter({ dims: { [d]: r.tuple[d] } }) } }, h("span", { class: "dim" }, d), v.slice(0, 120)) : h("span", { class: "tag" }, h("span", { class: "dim" }, d), v.slice(0, 120)))),
       r.a ? h("div", { class: "note stack tight " + r.verdict }, h("p", null, r.a.note || (r.a.passed ? "Passed, no note." : "Failed, no note.")), r.modes.length > 0 && h("div", { class: "row tight" }, r.modes.map((m) => h("button", { class: "tag", on: { click: () => CC.filter({ mode: m }) } }, human(m)))))
-        : h("p", { class: "dim small" }, "Not labeled yet. The call is yours: run annotate.py and it will show up here."),
+        : null,
+      h("div", null, h("button", { class: "btn", id: "label", on: { click: () => CC.go("review", { trace: r.id, finished: false, naming: false, f: {} }) } }, r.a ? "Change label" : "Label this trace")),
       CC.findingsOn(r),
       CC.ui.raw ? h("pre", { class: "scroll", css: { margin: 0 } }, h("code", null, JSON.stringify(CC.full(CC.dataset(), r.t), null, 2).slice(0, 400000))) : [
-        steps && !input && !output && h("p", { class: "note plain" }, noText(r.t)),
-        Array.isArray(messages) ? messages.map((m) => turn(txt(m?.role || "message"), [turnText(m?.content), m?.tool_calls && turnText(m.tool_calls)], m?.role === "user" ? "user" : m?.role === "assistant" ? "assistant" : "other")) : null,
-        input != null && (input || !steps) && turn("User", turnText(input), "user"),
-        steps && h("div", { class: "stack tight" }, h("div", { class: "row spread" }, h("h3", null, `${plural(r.t.n_steps ?? steps.length, "step")}, ${took(r.t.ms)}`), waterKey(r.t)), waterfall(r.t, { open: (x) => CC.go("anatomy", { trace: r.id, step: x.id, allMsgs: false }) }), h("p", { class: "dim small" }, "Click a step to see what went in and what came out.")),
-        output != null && (output || !steps) && turn("Assistant", turnText(output), "assistant"),
+        CC.conversation(r, true),
         Object.entries(rest).map(([k, v]) => h("div", { class: "stack tight" }, h("h3", { class: "dim" }, human(k)), v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([a, b]) => h("p", { css: { "max-width": "76ch" } }, h("span", { class: "dim" }, human(a) + ": "), txt(b))) : turnText(typeof v === "string" ? v : txt(v))))],
       verdicts.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Judge verdicts"), verdicts.map((x) => h("div", { class: "row" }, h("span", { css: { "min-width": "110px" } }, x.run.name), V(x.row.passed ? "pass" : "fail"), r.a && h("span", { class: "dim small" }, x.row.passed === r.a.passed ? `agrees with ${CC.dataset().faked ? "the fake label" : "you"}` : `disagrees with ${CC.dataset().faked ? "the fake label" : "you"}`)))),
       talk.length > 1 && h("div", { class: "stack tight" }, h("h3", null, "Same conversation"), talk.map((x) => h("button", { class: "near", "aria-current": String(x === r), on: { click: () => CC.openTrace(x.id) } }, V(x.verdict, x.id), h("span", { class: "small clip" + (x === r ? " dim" : "") }, x.input)))),
