@@ -6,6 +6,8 @@ Annotations are stored as JSONL, one row per trace:
 
 from __future__ import annotations
 
+import json
+import os
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,36 @@ def load_annotations(path: str | Path) -> dict[str, dict[str, Any]]:
 
 def save_annotations(annotations: dict[str, dict[str, Any]], path: str | Path) -> Path:
     return write_jsonl(annotations.values(), path)
+
+
+def put_annotation(path: str | Path, trace_id: str, label: dict[str, Any] | None) -> None:
+    """Save, change or (with None) remove one trace's label, leaving every other line as it is.
+
+    The file is replaced in one step, so a crash can't leave half of it, and other lines are kept
+    even if they can't be read.
+    """
+    path = Path(path)
+    lines = path.read_text(encoding="utf-8").split("\n") if path.exists() else []
+    out, placed = [], label is None
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            row = None
+        if not isinstance(row, dict) or str(row.get("id")) != trace_id:
+            out.append(line)
+        elif not placed:
+            # Anything else kept on the row stays, such as a field another tool added.
+            out.append(json.dumps({**row, **label}, ensure_ascii=False))
+            placed = True
+    if not placed:
+        out.append(json.dumps({"id": trace_id, **label}, ensure_ascii=False))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_name(path.name + ".tmp")
+    draft.write_text("".join(line + "\n" for line in out), encoding="utf-8", errors="replace")
+    os.replace(draft, path)
 
 
 def pending(traces: list[dict[str, Any]], annotations: dict[str, dict]) -> list[dict[str, Any]]:

@@ -151,6 +151,7 @@ function few(id, items, n, draw) {
   const all = CC.ui.open?.[id] || items.length <= n + 2;
   return [draw(all ? items : items.slice(0, n)), items.length > n + 2 && h("div", null, link(all ? "Show fewer" : `Show all ${items.length.toLocaleString()}`, () => CC.set({ open: { ...CC.ui.open, [id]: !all } })))];
 }
+CC.forget = (ds) => memo.delete(ds);
 const dimsOf = (rows) => uniq(rows.flatMap((r) => Object.keys(r.tuple)));
 function tally(rows) {
   const pass = rows.filter((r) => r.verdict === "pass").length, fail = rows.filter((r) => r.verdict === "fail").length;

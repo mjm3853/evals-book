@@ -29,6 +29,9 @@ Leave failure modes blank until you have a sense of them.
 uv run python chapters/ch03/annotate.py data/raw/ch03_traces.jsonl
 ```
 
+Or label in the browser, on the command center's Review page
+(`uv run python -m evals_book.command_center`). Both save to the same file.
+
 ## 3. Axial coding: structure failure modes
 
 Group your notes into a small set of failure modes with clear definitions. `--suggest` asks the

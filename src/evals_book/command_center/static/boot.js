@@ -94,7 +94,7 @@ async function poll() {
     const r = await fetch("/api/state?since=" + encodeURIComponent(CC.state?.fingerprint || ""), { cache: "no-store" }), d = await r.json();
     if (d.error) throw new Error("The server could not read the repo: " + d.error);
     notice(""); const back = !CC.live; CC.live = true;
-    if (!d.unchanged) { CC.state = d; merge(); CC.render(); } else if (back) CC.header();
+    if (!d.unchanged) { CC.state = d; merge(); CC.relabel(); CC.render(); } else if (back) CC.header();
   } catch (e) {
     CC.live = false; if (CC.state) CC.header();
     notice(e instanceof TypeError ? "Lost the connection. Is the command center still running in your terminal?" : e.message);
