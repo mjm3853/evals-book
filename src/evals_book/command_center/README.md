@@ -13,7 +13,7 @@ next to `annotate.py`.
 
 | Page | What it reads |
 |---|---|
-| Overview | Everything below, for the chapter you're in |
+| Overview | Where the picked traces are in the eval loop, what needs you, and ways in |
 | Book | Section ticks, notes and exercise log in `chapters/chNN/notes.md` |
 | Traces | Every file of traces under `data/`, and `<name>.annotations.jsonl` beside it |
 | Anatomy | Any trace recorded as steps: what ran when, what each step held, and what OpenTelemetry, OpenInference and LangSmith call it |
@@ -61,8 +61,8 @@ gives Claude Code, or any agent that can run commands in this repo, what it need
 - Quotes are searched for in the trace. A finding with a quote that isn't there is refused, and one
   whose trace changed later is set aside as "can't be checked".
 - Findings are not labels. They never change a rate, and one that carries a verdict is refused.
-- They stay hidden until you've labeled 20 traces (or all, in a smaller set), so that you form your
-  own view first. "Show them now" skips the wait.
+- They show as soon as an agent adds them, as in commercial tools. Only on a trace you haven't labeled
+  do they wait for a click, so that your label is your own.
 - They are kept beside the traces in `<name>.findings.jsonl`, and your decisions in
   `<name>.reviews.jsonl`, so both are private when the traces are.
 - An export leaves out quotes unless you add `--include-text`. Still read the claims before you
