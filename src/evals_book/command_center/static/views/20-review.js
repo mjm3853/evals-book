@@ -79,30 +79,48 @@
     if (r && !again) CC.ui.trace = r.id;
     return { ds, rows, again, r };
   }
-  const draftOf = (ds, r) => { const d = CC.ui.draft; return d?.id === r.id && d.path === ds.path ? d : { path: ds.path, id: r.id, note: r.a?.note || "", modes: [...r.modes] }; };
-  const write = (ds, r, patch) => { CC.ui.draft = { ...draftOf(ds, r), ...patch }; CC.save(); };
+  /* What you typed on each trace that isn't saved yet: a note, names, or half a name. It stays until
+     it is saved or cleared, through page changes and reloads. */
+  const keyOf = (ds, r) => ds.path + "\n" + r.id;
+  function draftOf(ds, r) {
+    const now = rowsOf(ds).find((x) => x.id === r.id) || r; // the label may have changed since this was drawn
+    return CC.ui.drafts?.[keyOf(ds, r)] || { note: now.a?.note || "", modes: [...now.modes], typing: "" };
+  }
+  const write = (ds, r, patch) => { CC.ui.drafts = { ...CC.ui.drafts, [keyOf(ds, r)]: { ...draftOf(ds, r), ...patch } }; CC.save(); };
+  const clear = (ds, r) => { const { [keyOf(ds, r)]: gone, ...rest } = CC.ui.drafts || {}; CC.ui.drafts = rest; CC.save(); };
+  /* A name still in the box counts as added once you move on. */
+  const asName = (text) => (text || "").trim().toLowerCase().replace(/\s+/g, "_");
+  const settled = (d) => ({ ...d, modes: uniq([...d.modes, asName(d.typing)].filter(Boolean)), typing: "" });
   const label = (d, passed) => ({ passed, note: d.note.trim(), failure_modes: passed ? [] : d.modes });
   const top = () => window.scrollTo(0, 0);
   /* Leave the note box, or the next key press would be typed into it. */
-  function goTo(id) { document.activeElement?.blur(); CC.ui.draft = null; CC.set({ trace: id, adding: false, finished: !id }); top(); }
+  function goTo(id) { document.activeElement?.blur(); CC.set({ trace: id, dropping: null, dropped: null, finished: !id }); top(); }
 
   function advance() { const { ds, rows, r } = now(); goTo(upcoming(ds, rowsOf(ds), r?.id)?.id ?? null); }
   function judge(passed) {
     const { ds, again, r } = now();
     if (!r || ds.faked || !CC.live) return;
     if (again) { CC.ui.again = { ...again, said: [...again.said, passed] }; CC.save(); CC.render(); top(); return; }
-    const d = draftOf(ds, r), first = r.verdict !== "fail";
-    if (passed && d.modes.length) d.modes = [];
-    history_.push({ path: ds.path, id: r.id, was: save(ds, r.id, label(d, passed)) }); last = { path: ds.path, id: r.id, passed };
+    const d = settled(draftOf(ds, r)), first = r.verdict !== "fail";
+    history_.push({ path: ds.path, list: [[r.id, save(ds, r.id, label(d, passed))]] }); clear(ds, r); last = { path: ds.path, id: r.id, passed };
     /* A pass moves on. A fail stays for a moment, because that is when you know why. */
     if (passed || (d.note.trim() && !has("modes"))) return advance();
-    CC.ui.draft = { ...d, path: ds.path, id: r.id }; CC.set({ finished: false });
+    CC.set({ finished: false });
     if (first || !d.note) document.getElementById("rv-note")?.focus();
   }
   /* Keep what was typed on a trace that already has a label, then move on. */
   function keep(move = true) {
-    const { ds, again, r } = now(), d = r && CC.ui.draft?.id === r.id && CC.ui.draft.path === ds.path ? CC.ui.draft : null;
-    if (!again && r?.a && d && !ds.faked && (d.note.trim() !== r.a.note || d.modes.join() !== r.modes.join())) history_.push({ path: ds.path, id: r.id, was: save(ds, r.id, label(d, r.a.passed)) });
+    const { ds, again, r } = now();
+    if (!again && r?.a && !ds.faked && CC.ui.drafts?.[keyOf(ds, r)]) {
+      const d = draftOf(ds, r), { note, failure_modes: modes } = label(move === "stay" ? d : settled(d), r.a.passed);
+      if (note !== r.a.note || modes.join() !== r.modes.join()) {
+        const was = save(ds, r.id, { passed: r.a.passed, note, failure_modes: modes }), prev = history_.at(-1);
+        /* Several small edits to one trace undo together. */
+        if (!(prev?.edit && prev.path === ds.path && prev.list[0][0] === r.id)) history_.push({ path: ds.path, edit: true, list: [[r.id, was]] });
+      }
+      move === "stay" && d.typing ? write(ds, r, { note, modes }) : clear(ds, r);
+    }
+    if (move === "stay") return;
     if (move) advance();
   }
   function undo() {
@@ -110,7 +128,9 @@
     if (!x) return;
     const ds = CC.state.datasets.find((d) => d.path === x.path);
     if (!ds) return;
-    save(ds, x.id, x.was); last = null; CC.ui.ds = x.path; goTo(x.id);
+    for (const [id, was] of x.list) { save(ds, id, was); clear(ds, { id }); }
+    if (x.name) remember(x.path, x.name);
+    last = null; CC.ui.ds = x.path; x.name ? CC.set({ dropping: null }) : goTo(x.list[0][0]);
   }
   function skip() { const { ds, r, again } = now(); if (!r || again) return; keep(false); if (!r.a) CC.ui.skips = { ...CC.ui.skips, [ds.path]: [...skipped(ds).filter((i) => i !== r.id), r.id] }; advance(); }
   function step(by) { const { rows, r, again } = now(); if (!r || again) return; keep(false); const to = rows[rows.indexOf(rows.find((x) => x.id === r.id)) + by] || null; if (to) goTo(to.id); }
@@ -121,7 +141,70 @@
     write(ds, r, { note: `${d.note}${d.note && !/\s$/.test(d.note) ? " " : ""}"${text}" ` }); CC.render();
     const box = document.getElementById("rv-note"); box.focus(); box.setSelectionRange(box.value.length, box.value.length);
   }
-  function tag(m) { const { ds, r, again } = now(); if (!r || again) return; const d = draftOf(ds, r); write(ds, r, { modes: d.modes.includes(m) ? d.modes.filter((x) => x !== m) : [...d.modes, m] }); if (r.a?.passed === false) keep(false); CC.render(); }
+  function tag(m) {
+    const { ds, r, again } = now();
+    if (!r || again) return;
+    const d = draftOf(ds, r);
+    write(ds, r, { modes: d.modes.includes(m) ? d.modes.filter((x) => x !== m) : [...d.modes, m] });
+    if (r.a?.passed === false) keep("stay");
+    CC.render();
+  }
+  function addName() {
+    const { ds, r } = now(), d = draftOf(ds, r), m = asName(d.typing);
+    if (!m) return;
+    remember(ds.path, m); write(ds, r, { typing: "" });
+    d.modes.includes(m) ? CC.render() : tag(m);
+    document.getElementById("rv-mode")?.focus();
+  }
+
+  /* ---- failure names: the ones on labels, plus any you added and haven't used yet ---- */
+  const remember = (path, m) => { const had = CC.ui.names?.[path] || []; if (!had.includes(m)) { CC.ui.names = { ...CC.ui.names, [path]: [...had, m] }; CC.save(); } };
+  /* Kept in the order they were first seen, so a name's place and number key don't jump around. */
+  function names(rows) {
+    const path = CC.dataset().path;
+    if (CC.dataset().faked) return modesOf(rows).map((m) => m.mode);
+    for (const { mode } of modesOf(rows)) remember(path, mode);
+    return CC.ui.names?.[path] || [];
+  }
+  const usedBy = (ds, m) => ds.annotations.filter((a) => a.failure_modes.includes(m)).map((a) => a.id);
+  /* Deleting asks first when another trace has the name, because those labels would change too. */
+  function drop(m) {
+    const { ds, r } = now();
+    usedBy(ds, m).some((id) => id !== r.id) ? CC.set({ dropping: m }) : dropAll(m);
+  }
+  function dropAll(m) {
+    const { ds } = now(), list = [];
+    for (const a of ds.annotations.filter((x) => x.failure_modes.includes(m))) list.push([a.id, save(ds, a.id, { passed: a.passed, note: a.note, failure_modes: a.failure_modes.filter((x) => x !== m) })]);
+    const mine = Object.entries(CC.ui.drafts || {}).map(([k, d]) => [k, k.startsWith(ds.path + "\n") ? { ...d, modes: d.modes.filter((x) => x !== m) } : d]);
+    CC.ui.drafts = Object.fromEntries(mine);
+    CC.ui.names = { ...CC.ui.names, [ds.path]: (CC.ui.names?.[ds.path] || []).filter((x) => x !== m) };
+    history_.push({ path: ds.path, list, name: m }); last = null;
+    CC.set({ dropping: null, dropped: m });
+  }
+  function dropAsk(ds, r, d) {
+    const m = CC.ui.dropping, all = m ? usedBy(ds, m) : [], others = all.filter((id) => id !== r.id);
+    if (!others.length) return null;
+    return h("div", { class: "note stack tight", role: "alertdialog", "aria-label": "Delete a failure name" },
+      h("p", null, h("strong", null, human(m)), ` is also on ${plural(others.length, "other trace")}. Deleting it takes it off ${others.length === 1 ? "that one" : "those"} too. Labels and notes stay as they are.`),
+      h("div", { class: "row tight small" }, others.slice(0, 8).map((id) => h("button", { class: "tag", on: { click: () => { keep(false); goTo(id); } } }, id.slice(0, 40))), others.length > 8 && h("span", { class: "dim" }, `and ${others.length - 8} more`)),
+      h("div", { class: "row" }, h("button", { class: "btn", id: "drop-all", on: { click: () => dropAll(m) } }, `Delete from all ${all.length}`),
+        d.modes.includes(m) && h("button", { class: "btn", id: "drop-one", on: { click: () => { CC.ui.dropping = null; tag(m); } } }, "Only take it off this trace"),
+        h("button", { class: "btn", id: "drop-no", on: { click: () => CC.set({ dropping: null }) } }, "Cancel")));
+  }
+  function namesRow(ds, r, d, list, shown) {
+    const fail = r.verdict === "fail", pending = d.typing.trim(), had = history_.at(-1);
+    return h("div", { class: "stack tight" }, dropAsk(ds, r, d),
+      h("div", { class: "row tight" }, shown.map((m) => { const on = d.modes.includes(m), n = list.indexOf(m); return h("span", { class: "pill" + (on ? " on" : "") },
+        h("button", { "aria-pressed": String(on), on: { click: () => tag(m) } }, n >= 0 && n < 9 && h("span", { class: "dim small" }, n + 1), human(m)),
+        h("button", { class: "x", "aria-label": `Delete the name ${human(m)}`, on: { click: () => drop(m) } }, "×")); }),
+        list.length > 9 && link(CC.ui.open?.rvmodes ? "Fewer" : `All ${list.length}`, () => CC.set({ open: { ...CC.ui.open, rvmodes: !CC.ui.open?.rvmodes } })),
+        h("input", { type: "text", id: "rv-mode", list: "rv-names", autocomplete: "off", value: d.typing, placeholder: list.length ? "New name" : "Name this failure", "aria-label": "New failure name", on: {
+          input: (e) => { const was = !!draftOf(ds, r).typing.trim(); write(ds, r, { typing: e.target.value }); if (was !== !!e.target.value.trim()) CC.render(); },
+          keydown: (e) => { if (e.isComposing) return; if (e.key === "Enter") { e.preventDefault(); asName(e.target.value) ? addName() : r.a && keep(); } if (e.key === "Escape") { e.target.blur(); write(ds, r, { typing: "" }); CC.render(); } } } }),
+        h("datalist", { id: "rv-names" }, list.filter((m) => !d.modes.includes(m)).map((m) => h("option", { value: human(m) }))),
+        pending && h("button", { class: "btn", id: "rv-add", on: { click: addName } }, "Add")),
+      h("p", { class: "dim small", role: "status" }, had?.name && CC.ui.dropped === had.name ? [`Deleted ${human(had.name)}. `, link("Undo", undo)] : pending ? `Press Enter to add this name. ${fail ? "Next" : "Fail"} adds it too, and Esc clears it.` : !fail && d.modes.length ? "Press Fail to save these names with this trace." : fail && d.modes.length ? "Saved." : ""));
+  }
   function startAgain(ds, rows) {
     const done = Stats.shuffle(rows.filter((r) => r.a), Math.random).slice(0, 10);
     CC.ui.again = { path: ds.path, ids: done.map((r) => r.id), said: [] };
@@ -227,7 +310,7 @@
       if (!again && (!r || (CC.ui.finished && !k.todo))) return h("div", { class: "review" }, h("h1", null, `You've labeled all ${k.done.toLocaleString()}.`), interval(k.ci), keyLine(k),
         h("div", { class: "row" }, h("button", { class: "btn main", on: { click: () => CC.go("insights") } }, "See what fails"), h("button", { class: "btn", on: { click: () => { CC.tool("again", true); startAgain(ds, rows); CC.set({ finished: false }); } } }, "Take a second look"), h("button", { class: "btn", on: { click: () => goTo(rows[0].id) } }, "Go back through them"), history_.length > 0 && link("Undo the last one", undo)));
       if (!r) return h("div", { class: "review" }, h("h1", null, "That trace is gone."), link("Back to review", () => { CC.tool("again", false); goTo(null); }));
-      const d = draftOf(ds, r), seen = again ? "todo" : r.verdict, n = rows.findIndex((x) => x.id === r.id) + 1, list = has("modes") && !again ? names(rows) : [], shown = CC.ui.open?.rvmodes ? list : uniq([...list.slice(0, 9), ...d.modes]);
+      const d = draftOf(ds, r), seen = again ? "todo" : r.verdict, n = rows.findIndex((x) => x.id === r.id) + 1, list = has("modes") && !again ? names(rows) : [], shown = CC.ui.open?.rvmodes ? list : uniq([...list.slice(0, 9), ...d.modes.filter((m) => m)]);
       const said = h("div", { class: "said" }, CC.conversation(r, false), given(CC.full(ds, r.t)) || told(ds)), looks = !again && has("flags") ? lookHere(ds, r, said) : null;
       const extra = has("details") && !again && Object.entries(r.t).filter(([key]) => !["id", "input", "output", "messages", "steps", "tuple", "facets", ...GIVEN, "more", "n_steps", "output_length", "format"].includes(key));
       return h("div", { class: "review" },
@@ -240,17 +323,12 @@
         looks, said,
         extra && extra.length > 0 && h("details", null, h("summary", { class: "small" }, "Other recorded fields"), h("pre", { class: "io small" }, h("code", null, JSON.stringify(Object.fromEntries(extra), null, 2).slice(0, 20000)))),
         h("div", { class: "verdict" }, !again && hint(rows, k),
-          !again && has("modes") && seen !== "pass" && h("div", { class: "row tight" }, shown.map((m) => h("button", { class: "tag", "aria-pressed": String(d.modes.includes(m)), on: { click: () => tag(m) } }, list.indexOf(m) < 9 && h("span", { class: "dim small" }, list.indexOf(m) + 1), human(m))),
-            list.length > 9 && link(CC.ui.open?.rvmodes ? "Fewer" : `All ${list.length}`, () => CC.set({ open: { ...CC.ui.open, rvmodes: !CC.ui.open?.rvmodes } })),
-            h("input", { type: "text", id: "rv-mode", placeholder: list.length ? "New name" : "Name this failure, then Enter", "aria-label": "New failure name", on: { keydown: (e) => { const v = e.target.value.trim().toLowerCase().replace(/\s+/g, "_"); if (e.key === "Enter" && v) { e.preventDefault(); e.target.value = ""; if (!d.modes.includes(v)) tag(v); } if (e.key === "Escape") e.target.blur(); } } })),
+          !again && has("modes") && seen !== "pass" && namesRow(ds, r, d, list, shown),
           h("div", { class: "act" },
-            again ? h("p", { class: "dim" }, "Your first answer is hidden.") : h("textarea", { id: "rv-note", rows: 1, placeholder: seen === "fail" ? "What went wrong? Your own words, or leave it empty" : "Add a note (optional)", "aria-label": "Note", value: d.note, on: { input: (e) => write(ds, r, { note: e.target.value }), keydown: (e) => { if (e.key === "Escape") e.target.blur(); if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); r.a ? keep() : e.target.blur(); } } } }),
+            again ? h("p", { class: "dim" }, "Your first answer is hidden.") : h("textarea", { id: "rv-note", rows: 1, placeholder: seen === "fail" ? "What went wrong? Your own words, or leave it empty" : "Add a note (optional)", "aria-label": "Note", value: d.note, on: { input: (e) => write(ds, r, { note: e.target.value }), blur: () => now().r?.id === r.id && keep("stay"), keydown: (e) => { if (e.key === "Escape") e.target.blur(); if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); r.a ? keep() : e.target.blur(); } } } }),
             h("div", { class: "row" }, h("button", { class: "btn say pass", id: "rv-pass", "aria-pressed": String(seen === "pass"), on: { click: () => judge(true) } }, keyed("Pass", "P")), h("button", { class: "btn say fail", id: "rv-fail", "aria-pressed": String(seen === "fail"), on: { click: () => judge(false) } }, keyed("Fail", "F")),
               !again && (r.a ? h("button", { class: "btn say", id: "rv-next", on: { click: () => keep() } }, keyed("Next", "Enter")) : h("button", { class: "btn say", id: "rv-skip", on: { click: skip } }, keyed("Skip", "S"))))),
           !again && keyList(r),
           !k.done && h("p", { class: "dim small" }, "Would you be happy to send this answer to a real person? Go with your first reading. You can change it later.")));
     } });
-  /* Names in use, most common first, plus any used since the page opened. */
-  const used = {};
-  const names = (rows) => { const now = modesOf(rows).map((m) => m.mode), at = CC.dataset().path; return uniq([...now, ...(used[at] = uniq([...(used[at] || []), ...now]))]); };
 }
