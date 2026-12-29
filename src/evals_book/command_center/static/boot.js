@@ -9,12 +9,9 @@ CC.header = () => {
     h("details", { class: "more", id: "nav-more" }, h("summary", { class: cur && inMore(cur) ? "on" : null }, cur && inMore(cur) ? cur.name : "More"), h("div", { class: "menu" }, [["Explore", (v) => inMore(v) && !v.learn], ["Learn", (v) => inMore(v) && v.learn]].map(([name, mine]) => [h("p", null, name), CC.views.filter(mine).map(navBtn)]))),
     h("div", { class: "end" },
       all.length > 0 && h("select", { id: "ds", "aria-label": "Trace set", on: { change: (e) => CC.set({ ds: e.target.value, trace: null, f: {} }) } }, all.map((d) => h("option", { value: d.path, selected: d === ds }, d.demo ? "Made-up example: ferry" : d.name))),
-      (CC.ui.fake || !ds?.demo) && h("button", { class: "find", id: "fake-on", "aria-pressed": String(!!CC.ui.fake), tip: "Random labels for trying the charts. Nothing is saved to your files.", on: { click: () => CC.setFake(!CC.ui.fake) } }, "Fake labels"),
       h("button", { class: "find", on: { click: openPalette } }, "Search"),
       h("span", { class: "live" + (CC.live ? "" : " off"), tip: CC.live ? "Reading your repo. The page updates when a file changes." + (CC.sync?.on ? CC.sync.problem ? ` Labels are safe on this computer, but could not be sent to your private repo: ${CC.sync.problem.slice(0, 200)}` : CC.sync.saved ? ` Traces and labels last matched your private repo at ${new Date(CC.sync.saved * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.` : "" : "") : "A saved copy. Drop a traces file and its annotations file anywhere on the page to look at your own; they stay in this browser tab." }, CC.live ? CC.sync?.problem ? "Live, not backed up" : "Live" : "Saved copy")));
-  const hidden = ds?.real, bar = document.getElementById("fakebar");
-  bar.replaceChildren(...(ds?.faked ? [h("span", null, `Fake labels: random, not based on the traces, and not saved anywhere.${hidden ? ` Your ${plural(hidden, "real label")} ${hidden === 1 ? "is" : "are"} hidden while this is on.` : ""}`), h("button", { class: "btn", on: { click: () => CC.setFake(false) } }, "Turn off")] : []));
-  document.body.style.setProperty("--top", document.getElementById("bar").offsetHeight + bar.offsetHeight + "px");
+  document.body.style.setProperty("--top", document.getElementById("bar").offsetHeight + "px");
   const nav = document.querySelector("#bar nav"), tab = nav.querySelector("[aria-current]");
   if (tab) nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
 };

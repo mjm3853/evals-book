@@ -6,7 +6,7 @@
   const S = { picked: new Set(), asking: null, making: null };
   const keyOf = (m, id) => m + "\n" + id, split = (k) => k.split("\n");
   const title = (m) => m === NONE ? "No name yet" : human(m);
-  const canEdit = (ds) => CC.live && !ds.demo && !ds.faked && !ds.path.startsWith("dropped/");
+  const canEdit = (ds) => CC.live && !ds.demo && !ds.path.startsWith("dropped/");
 
   function data() {
     const ds = CC.dataset(), rows = ds ? rowsOf(ds) : [], bad = rows.filter((r) => r.verdict === "fail"), list = ds ? CC.names.all(rows) : [];

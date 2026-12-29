@@ -96,7 +96,7 @@
   function advance() { const { ds, rows, r } = now(); goTo(upcoming(ds, rowsOf(ds), r?.id)?.id ?? null); }
   function judge(passed) {
     const { ds, again, r } = now();
-    if (!r || ds.faked || !CC.live) return;
+    if (!r || !CC.live) return;
     if (again) { CC.ui.again = { ...again, said: [...again.said, passed] }; CC.save(); CC.render(); top(); return; }
     const d = settled(draftOf(ds, r)), first = r.verdict !== "fail";
     history_.push({ path: ds.path, list: [[r.id, save(ds, r.id, label(d, passed))]] }); clear(ds, r); last = { path: ds.path, id: r.id, passed };
@@ -108,7 +108,7 @@
   /* Keep what was typed on a trace that already has a label, then move on. */
   function keep(move = true) {
     const { ds, again, r } = now();
-    if (!again && r?.a && !ds.faked && CC.ui.drafts?.[keyOf(ds, r)]) {
+    if (!again && r?.a && CC.ui.drafts?.[keyOf(ds, r)]) {
       const d = draftOf(ds, r), { note, failure_modes: modes } = label(move === "stay" ? d : settled(d), r.a.passed);
       if (note !== r.a.note || modes.join() !== r.modes.join()) {
         const was = save(ds, r.id, { passed: r.a.passed, note, failure_modes: modes }), prev = history_.at(-1);
@@ -152,7 +152,6 @@
   /* Kept in the order they were first seen, so a name's place and number key don't jump around. */
   function names(rows) {
     const path = CC.dataset().path;
-    if (CC.dataset().faked) return modesOf(rows).map((m) => m.mode);
     for (const { mode } of modesOf(rows)) remember(path, mode);
     return CC.ui.names?.[path] || [];
   }
@@ -304,7 +303,6 @@
       if (!CC.live) return h("div", { class: "review" }, h("h1", null, "This is a saved copy."), h("p", null, "Labels need the command center running on your computer. You can still read everything on the Traces page."), h("div", null, h("button", { class: "btn", on: { click: () => CC.go("traces") } }, "Read traces")));
       if (ds.path.startsWith("dropped/")) return h("div", { class: "review" }, h("h1", null, "This file is only open in your browser."), h("p", null, "To label it, move the file into data/raw/ and pick it in the top bar."));
       if (ds.demo) { const own = CC.sets().find((d) => !d.demo && !d.path.startsWith("dropped/")); return h("div", { class: "review" }, h("h1", null, "This example is already labeled."), h("p", null, own ? "Open a set of your own to label it." : "Put a file of traces in data/raw/ to label your own."), h("div", { class: "row" }, own && h("button", { class: "btn main", on: { click: () => CC.set({ ds: own.path, trace: null }) } }, `Open ${own.name}`), h("button", { class: "btn", on: { click: () => CC.go("traces") } }, "Read the example"))); }
-      if (ds.faked) return h("div", { class: "review" }, h("h1", null, "Fake labels are on."), h("p", null, "Turn them off to add your own."), h("div", null, h("button", { class: "btn main", on: { click: () => CC.setFake(false) } }, "Turn off")));
       if (again && again.said.length >= again.ids.length) return secondLook(ds, rows, again);
       const k = totals(ds, rows);
       if (!again && (!r || (CC.ui.finished && !k.todo))) return h("div", { class: "review" }, h("h1", null, `You've labeled all ${k.done.toLocaleString()}.`), interval(k.ci), keyLine(k), flagScore(ds, rows),

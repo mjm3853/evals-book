@@ -18,8 +18,6 @@ from evals_book import findings
 from evals_book.metrics import agreement, bootstrap_corrected_pass_rate
 from evals_book.traces import read_text, read_traces
 
-from . import fake
-
 HERE = Path(__file__).parent
 MAX_TRACES = 2000
 MAX_RESULTS = 1000
@@ -440,49 +438,6 @@ def runs(root: Path, sets: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-_fakes: dict[str, tuple[Any, dict[str, Any]]] = {}
-
-
-def fake_layer(sets: list[dict[str, Any]]) -> dict[str, Any]:
-    """Fake annotations by traces path, and fake runs to go with them. See fake.py."""
-    out: dict[str, Any] = {"annotations": {}, "runs": []}
-    for d in sets:
-        key = tuple((t["id"], str(t.get("tuple"))) for t in d["traces"])
-        if d["path"] not in _fakes or _fakes[d["path"]][0] != key:
-            _fakes[d["path"]] = (key, fake_set(d))
-        made = _fakes[d["path"]][1]
-        out["annotations"] |= made["annotations"]
-        out["runs"] += made["runs"]
-    return out
-
-
-def fake_set(d: dict[str, Any]) -> dict[str, Any]:
-    annotations, fake_runs = {}, []
-    if d:
-        annotations[d["path"]], repeats = fake.labels(d["traces"], d["path"])
-        human = {a["id"]: a["passed"] for a in annotations[d["path"]]}
-        for name, rows, extra in (
-            ("fake judge", fake.judge_rows(annotations[d["path"]], d["path"]), {}),
-            ("fake repeats B", fake.second_prompt(repeats, d["path"]), {"prompt": "B (fake)"}),
-            ("fake repeats A", repeats, {"prompt": "A (fake)"}),
-        ):
-            fake_runs.append(
-                {
-                    "path": f"fake/{name}/{d['path']}",
-                    "name": f"{name}, {d['name']}",
-                    "when": None,
-                    "config": {"traces": d["path"], "made up": "no model was called", **extra},
-                    "summary": {"pass_rate": sum(r["passed"] for r in rows) / max(1, len(rows))},
-                    "results": rows,
-                    "n_results": len(rows),
-                    "bad_lines": 0,
-                    "judge": judge_check(rows, human),
-                    "fake": True,
-                }
-            )
-    return {"annotations": annotations, "runs": fake_runs}
-
-
 def front_matter(text: str) -> tuple[dict[str, str], str]:
     """Plain ``key: value`` lines between two ``---`` lines, and the text after them."""
     m = re.match(r"---\n(.*?)\n---\n(.*)", text, re.DOTALL)
@@ -553,7 +508,6 @@ def collect(
     if not include_private:
         sets = [d for d in sets if not d["private"]]
         run_list, problems = [], []
-    fakes = fake_layer(sets)
     if demo:
         demo_sets, _ = datasets(demo, slim)
         demo_runs = runs(demo, demo_sets)
@@ -570,7 +524,6 @@ def collect(
             "datasets": sets,
             "problems": problems,
             "runs": run_list,
-            "fake": fakes,
             "research": research(root),
         }
     )
