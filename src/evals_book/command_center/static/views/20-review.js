@@ -52,8 +52,6 @@
   const wordsOf = (r) => { if (!words.has(r)) words.set(r, new Set((r.input + " " + r.output).toLowerCase().match(/[\p{L}\p{N}']{4,}/gu) || [])); return words.get(r); };
   const skipped = (ds) => CC.ui.skips?.[ds.path] || [];
   function upcoming(ds, rows, from) {
-    /* Sent here to name failures: go through those first. */
-    if (CC.ui.naming) { const at = rows.findIndex((r) => r.id === from), more = rows.find((r, i) => i > at && r.verdict === "fail" && !r.modes.length); if (more) return more; CC.ui.naming = false; }
     const skip = new Set(skipped(ds)), todo = rows.filter((r) => r.verdict === "todo" && r.id !== from), fresh = todo.filter((r) => !skip.has(r.id)), pool = fresh.length ? fresh : todo, order = has("order") ? CC.ui.order || "file" : "file";
     if (!pool.length) return null;
     if (order === "mixed") {
@@ -129,8 +127,8 @@
     const ds = CC.state.datasets.find((d) => d.path === x.path);
     if (!ds) return;
     for (const [id, was] of x.list) { save(ds, id, was); clear(ds, { id }); }
-    if (x.name) remember(x.path, x.name);
-    last = null; CC.ui.ds = x.path; x.name ? CC.set({ dropping: null }) : goTo(x.list[0][0]);
+    if (x.names) CC.ui.names = { ...CC.ui.names, [x.path]: x.names };
+    last = null; CC.ui.ds = x.path; x.names ? CC.set({ dropping: null }) : goTo(x.list[0][0]);
   }
   function skip() { const { ds, r, again } = now(); if (!r || again) return; keep(false); if (!r.a) CC.ui.skips = { ...CC.ui.skips, [ds.path]: [...skipped(ds).filter((i) => i !== r.id), r.id] }; advance(); }
   function step(by) { const { rows, r, again } = now(); if (!r || again) return; keep(false); const to = rows[rows.indexOf(rows.find((x) => x.id === r.id)) + by] || null; if (to) goTo(to.id); }
@@ -172,13 +170,23 @@
     const { ds, r } = now();
     usedBy(ds, m).some((id) => id !== r.id) ? CC.set({ dropping: m }) : dropAll(m);
   }
+  /* Change the names on any number of traces as one step that can be undone. Pass, fail and notes
+     stay as they are. */
+  function rename(ds, changes, text, { list, name } = {}) {
+    const before = CC.ui.names?.[ds.path] || [], done = [];
+    for (const [id, modes] of changes) {
+      const a = ds.annotations.find((x) => x.id === id), next = uniq(modes);
+      if (a && next.join() !== a.failure_modes.join()) done.push([id, save(ds, id, { passed: a.passed, note: a.note, failure_modes: next })]);
+      clear(ds, { id });
+    }
+    if (list) { CC.ui.names = { ...CC.ui.names, [ds.path]: list }; CC.save(); }
+    if (!done.length && !list) return;
+    history_.push({ path: ds.path, list: done, names: before, name, text }); last = null;
+  }
   function dropAll(m) {
-    const { ds } = now(), list = [];
-    for (const a of ds.annotations.filter((x) => x.failure_modes.includes(m))) list.push([a.id, save(ds, a.id, { passed: a.passed, note: a.note, failure_modes: a.failure_modes.filter((x) => x !== m) })]);
-    const mine = Object.entries(CC.ui.drafts || {}).map(([k, d]) => [k, k.startsWith(ds.path + "\n") ? { ...d, modes: d.modes.filter((x) => x !== m) } : d]);
+    const { ds } = now(), mine = Object.entries(CC.ui.drafts || {}).map(([k, d]) => [k, k.startsWith(ds.path + "\n") ? { ...d, modes: d.modes.filter((x) => x !== m) } : d]);
     CC.ui.drafts = Object.fromEntries(mine);
-    CC.ui.names = { ...CC.ui.names, [ds.path]: (CC.ui.names?.[ds.path] || []).filter((x) => x !== m) };
-    history_.push({ path: ds.path, list, name: m }); last = null;
+    rename(ds, ds.annotations.filter((a) => a.failure_modes.includes(m)).map((a) => [a.id, a.failure_modes.filter((x) => x !== m)]), `Deleted ${human(m)}`, { list: (CC.ui.names?.[ds.path] || []).filter((x) => x !== m), name: m });
     CC.set({ dropping: null, dropped: m });
   }
   function dropAsk(ds, r, d) {
@@ -308,7 +316,7 @@
       if (again && again.said.length >= again.ids.length) return secondLook(ds, rows, again);
       const k = totals(ds, rows);
       if (!again && (!r || (CC.ui.finished && !k.todo))) return h("div", { class: "review" }, h("h1", null, `You've labeled all ${k.done.toLocaleString()}.`), interval(k.ci), keyLine(k),
-        h("div", { class: "row" }, h("button", { class: "btn main", on: { click: () => CC.go("insights") } }, "See what fails"), h("button", { class: "btn", on: { click: () => { CC.tool("again", true); startAgain(ds, rows); CC.set({ finished: false }); } } }, "Take a second look"), h("button", { class: "btn", on: { click: () => goTo(rows[0].id) } }, "Go back through them"), history_.length > 0 && link("Undo the last one", undo)));
+        h("div", { class: "row" }, h("button", { class: "btn main", on: { click: () => CC.go("failures") } }, "Sort the failures"), h("button", { class: "btn", on: { click: () => { CC.tool("again", true); startAgain(ds, rows); CC.set({ finished: false }); } } }, "Take a second look"), h("button", { class: "btn", on: { click: () => goTo(rows[0].id) } }, "Go back through them"), history_.length > 0 && link("Undo the last one", undo)));
       if (!r) return h("div", { class: "review" }, h("h1", null, "That trace is gone."), link("Back to review", () => { CC.tool("again", false); goTo(null); }));
       const d = draftOf(ds, r), seen = again ? "todo" : r.verdict, n = rows.findIndex((x) => x.id === r.id) + 1, list = has("modes") && !again ? names(rows) : [], shown = CC.ui.open?.rvmodes ? list : uniq([...list.slice(0, 9), ...d.modes.filter((m) => m)]);
       const said = h("div", { class: "said" }, CC.conversation(r, false), given(CC.full(ds, r.t)) || told(ds)), looks = !again && has("flags") ? lookHere(ds, r, said) : null;
@@ -331,4 +339,7 @@
           !again && keyList(r),
           !k.done && h("p", { class: "dim small" }, "Would you be happy to send this answer to a real person? Go with your first reading. You can change it later.")));
     } });
+  /* For the Failures page. */
+  CC.names = { all: names, clean: asName, change: rename, remove: dropAll, remember, undo, last: () => history_.at(-1), trouble: () => trouble };
+  CC.reading = (ds, r) => { const said = h("div", { class: "said" }, CC.conversation(r, false), given(CC.full(ds, r.t)) || told(ds)), looks = has("flags") ? lookHere(ds, r, said) : null; return [looks, said]; };
 }

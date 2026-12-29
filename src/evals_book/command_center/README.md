@@ -16,6 +16,7 @@ The page refreshes itself within a couple of seconds when a file changes, so lab
 | Overview | Where the picked traces are in the eval loop, what needs you, and ways in |
 | Book | Section ticks, notes and exercise log in `chapters/chNN/notes.md` |
 | Review | One trace at a time: pass or fail, an optional note, and tools to switch on later |
+| Failures | A column for each failure name and one for failures without a name, with the full trace beside them; drag to move, rename, merge |
 | Traces | Every file of traces under `data/`, and `<name>.annotations.jsonl` beside it |
 | Anatomy | Any trace recorded as steps: what ran when, what each step held, and what OpenTelemetry, OpenInference and LangSmith call it |
 | Space | The picked trace set in 3D: every combination as a tower, paths to each outcome, set against set, look-alikes, and repeated attempts |
