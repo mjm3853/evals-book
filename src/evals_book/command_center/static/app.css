@@ -233,3 +233,4 @@ mark.look{background:light-dark(#ffe58a,#6b5a12);color:inherit;border-radius:2px
 .fcard .fnote{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.clip2{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 .reader{overflow-y:auto;padding:14px 16px 24px;border-inline-start:1px solid var(--axis)}.reader .said{font-size:15px}.reader .said .turn{font-size:15px;padding:11px 14px}
 @media(max-width:760px){.fails{height:auto}.fgrid{grid-template-columns:minmax(0,1fr)}.board{height:60dvh}.reader{border-inline-start:0;border-block-start:1px solid var(--axis)}}
+#bar nav>div{display:flex;gap:2px;flex:none}#bar nav>div+div{border-inline-start:1px solid color-mix(in srgb,currentColor 35%,transparent);margin-inline-start:7px;padding-inline-start:8px}
