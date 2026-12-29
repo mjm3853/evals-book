@@ -1,9 +1,6 @@
-"""Random stand-in labels, so the charts can be tried before the real labels exist.
+"""Random stand-in outcomes for the made-up ferry example's repeats run.
 
-They are computed in memory and sent beside the real data, never written to disk. The page shows
-them only while its "Fake labels" switch is on, and then hides the real labels so the two never
-mix. Verdicts, notes and modes ignore what a trace says and have neutral names on purpose, so they
-can't suggest how to label it.
+demo.py computes them in memory and writes them only into its temporary folder.
 """
 
 from __future__ import annotations
@@ -48,17 +45,3 @@ def labels(traces: list[dict[str, Any]], seed: str) -> tuple[list[dict], list[di
             {"id": t["id"], "passed": outcomes[0], "note": note, "failure_modes": modes}
         )
     return annotations, repeats
-
-
-def second_prompt(repeats: list[dict], seed: str) -> list[dict]:
-    """The same repeats under a made-up second prompt that rescues some of the fails."""
-    rng = _rng(seed, "prompt B")
-    return [{**r, "passed": r["passed"] or rng.random() < 0.35} for r in repeats]
-
-
-def judge_rows(annotations: list[dict], seed: str) -> list[dict]:
-    """Verdicts of a made-up judge that agrees with the fake labels about 85% of the time, plus
-    verdicts on made-up unlabeled traces."""
-    rng = _rng(seed, "judge")
-    rows = [{"id": a["id"], "passed": a["passed"] != (rng.random() < 0.15)} for a in annotations]
-    return rows + [{"id": f"fake-{k}", "passed": rng.random() < 0.6} for k in range(100)]

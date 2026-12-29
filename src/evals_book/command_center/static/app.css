@@ -137,9 +137,6 @@ body.drop{outline:4px solid var(--hot);outline-offset:-4px}
 @media(max-width:760px){.panel{grid-column:1/-1}.hero .top,.split,.lab,.desk{grid-template-columns:minmax(0,1fr)}.desk .list{height:auto;max-height:46dvh}.desk .detail{height:auto}.split{min-height:0}.toc{max-height:40dvh;overflow-y:auto}.gulf{grid-template-columns:minmax(0,1fr)}#bar nav{order:3;width:100%}button,select{min-height:36px}.strip button{min-height:0}.gulf svg{max-width:300px}#bar .end .live{display:none}}
 @media(prefers-reduced-motion:no-preference){.bars .t i,.ival b,.ival i{transition:width .25s,inset-inline-start .25s}}
 
-#bar .find[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#0c0d0f}
-#fakebar:not(:empty){display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;padding:6px 16px;background:var(--hot);color:#0c0d0f}
-#fakebar .btn{background:none;border-color:currentColor}
 #scene{display:block;width:100%;height:100%;cursor:grab;user-select:none}
 .space{display:grid;grid-template-columns:minmax(0,1fr) 350px;height:calc(100dvh - var(--top,50px))}
 .stage{position:relative;background:radial-gradient(circle at 50% 40%,var(--face),var(--well) 75%);overflow:hidden}

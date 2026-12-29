@@ -97,12 +97,6 @@ gives Claude Code, or any agent that can run commands in this repo, what it need
   it. Long texts are shortened until you open the trace.
 - A dimension with more than 14 values keeps its most common 13, and counts the rest together.
 
-## Fake labels
-
-The "Fake labels" button in the top bar fills the charts with random labels, a random judge and
-random repeats, so you can see how a page works before you have labeled anything. They are made in
-memory (`fake.py`), are never written to disk, and hide your real labels while they are on.
-
 ## Adding a page
 
 Add a file to `static/views/`. Files load in name order, which is also the order of the tabs. Tabs about your traces come first. `more: true` puts a page in the More menu, and `learn: true` lists it there under Learn:
