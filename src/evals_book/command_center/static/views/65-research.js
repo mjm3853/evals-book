@@ -4,7 +4,7 @@
   const stale = (t) => /^\d{4}-\d\d-\d\d$/.test(t.meta.recheck_by || "") && t.meta.recheck_by < today();
   const show = (topic, report) => { CC.go("research", { topic, report }); window.scrollTo(0, 0); };
 
-  CC.view({ id: "research", name: "Research", render() {
+  CC.view({ id: "research", learn: true, name: "Research", render() {
     const { overview, topics } = CC.state.research, cur = topics.find((t) => t.slug === CC.ui.topic), report = !!(cur?.report && CC.ui.report);
     if (!overview && !topics.length) return h("div", { class: "pad stack", css: { "max-width": "760px" } }, h("h1", null, "No research yet"), h("p", null, "Summaries in research/<topic>/README.md show up here, with research/README.md as the front page."));
     /* A relative link opens here when it points at a page this view has. */

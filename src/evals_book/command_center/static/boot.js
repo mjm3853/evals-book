@@ -4,7 +4,7 @@ CC.header = () => {
   const ds = CC.dataset(), all = CC.sets();
   document.getElementById("bar").replaceChildren(
     h("strong", null, "Evals command center"),
-    h("nav", { "aria-label": "Pages" }, CC.views.map((v) => h("button", { id: "nav-" + v.id, "aria-current": v.id === CC.ui.view ? "page" : null, on: { click: () => CC.go(v.id) } }, v.name))),
+    h("nav", { "aria-label": "Pages" }, [["Start", (v) => v.id === "overview"], ["Your traces", (v) => v.id !== "overview" && !v.learn], ["Learn", (v) => v.learn]].map(([name, mine]) => h("div", { role: "group", "aria-label": name }, CC.views.filter(mine).map((v) => h("button", { id: "nav-" + v.id, "aria-current": v.id === CC.ui.view ? "page" : null, on: { click: () => CC.go(v.id) } }, v.name))))),
     h("div", { class: "end" },
       all.length > 0 && h("select", { id: "ds", "aria-label": "Trace set", on: { change: (e) => CC.set({ ds: e.target.value, trace: null, f: {} }) } }, all.map((d) => h("option", { value: d.path, selected: d === ds }, d.demo ? "Made-up example: ferry" : d.name))),
       (CC.ui.fake || !ds?.demo) && h("button", { class: "find", id: "fake-on", "aria-pressed": String(!!CC.ui.fake), tip: "Random labels for trying the charts. Nothing is saved to your files.", on: { click: () => CC.setFake(!CC.ui.fake) } }, "Fake labels"),
