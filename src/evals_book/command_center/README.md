@@ -47,17 +47,18 @@ The page refreshes itself within a couple of seconds when a file changes, so lab
 
 ## Reviewing
 
-Read, press Pass or Fail, move on. A fail waits for a note first, which can stay empty. Everything
-else is off until you turn it on under Tools: naming failures, quoting text, choosing what comes
-next, details, and a second look that tests whether you agree with yourself. That last one never
+Read, press Pass or Fail, move on. A fail waits for a note first, which can stay empty. The rest
+is under Tools: highlights, which start on; naming failures, on once a set has names; choosing what
+comes next, details, and a second look that tests whether you agree with yourself. That last one never
 changes your labels. Keys: P, F, S to skip, U to undo, N for a note, arrows to move.
 
 If `data/raw/` is its own private repo, the command center keeps it saved; see `data/README.md`.
 
 **Pre-review.** An agent can read every trace first and mark passages to check, each with a short
-reason (`findings prereview`). Review highlights them; H hides them. Marks never carry a verdict, an
-unmarked trace says it isn't a pass, and the second look hides them. After ten labels, Tools shows
-how often the marks matched your failures. They sit in `<name>.prereview.jsonl`.
+reason (`findings prereview`). Review, Failures and Traces highlight them, and Traces can filter by
+them; H hides them. Marks never carry a verdict, an unmarked trace says it isn't a pass, and the
+second look hides them. After ten labels, Tools shows how often the marks matched your failures.
+They sit in `<name>.prereview.jsonl`.
 
 Labels are saved to `<name>.annotations.jsonl` beside the traces. The server accepts them only from
 its own page.

@@ -5,7 +5,6 @@
   const TOOLS = [
     ["flags", "Highlight passages to check", "Marks what an AI pre-review found worth a look. It never suggests pass or fail."],
     ["modes", "Name failures", "Tag what went wrong, so failures can be counted. Best once you have a few notes."],
-    ["quote", "Quote text", "Select words in the trace and press Q to put them in your note."],
     ["order", "Choose what comes next", "Mix in different kinds of traces, or look for more like the ones that failed."],
     ["details", "Show details", "The trace's id, dimensions and other recorded fields."],
     ["again", "Second look", "Label ten of your traces again without seeing your first answer, to test how steady you are."],
@@ -13,8 +12,8 @@
   const ORDERS = [["file", "In order"], ["mixed", "Mixed"], ["alike", "Like my failures"], ["flagged", "Most flagged"]];
   const ORDER_NOTE = { mixed: "Picks from the kinds of traces you've labeled least.", alike: "Finds more of what already failed, so your pass rate will look worse than it is.", flagged: "Starts with the traces the pre-review marked most, so early failures will look more common than they are." };
   CC.tool = (id, on) => { CC.ui.tools = { ...CC.ui.tools, [id]: on }; CC.save(); };
-  /* Highlights are the one tool that starts on. */
-  const has = (id) => CC.ui.tools?.[id] ?? id === "flags";
+  /* Highlights start on. So do failure names, once the set has any. */
+  const has = (id) => CC.ui.tools?.[id] ?? (id === "flags" || (id === "modes" && !!CC.dataset()?.annotations.some((a) => a.failure_modes?.length)));
   const flagsOf = (ds, r) => ds.prereview?.traces?.[r.id];
 
   /* ---- saving: shown at once, sent in order, put back if it fails ---- */
@@ -132,13 +131,6 @@
   }
   function skip() { const { ds, r, again } = now(); if (!r || again) return; keep(false); if (!r.a) CC.ui.skips = { ...CC.ui.skips, [ds.path]: [...skipped(ds).filter((i) => i !== r.id), r.id] }; advance(); }
   function step(by) { const { rows, r, again } = now(); if (!r || again) return; keep(false); const to = rows[rows.indexOf(rows.find((x) => x.id === r.id)) + by] || null; if (to) goTo(to.id); }
-  function quote() {
-    const { ds, r, again } = now(), text = getSelection().toString().trim().replace(/\s+/g, " ").slice(0, 300);
-    if (!r || again || !text) return;
-    const d = draftOf(ds, r);
-    write(ds, r, { note: `${d.note}${d.note && !/\s$/.test(d.note) ? " " : ""}"${text}" ` }); CC.render();
-    const box = document.getElementById("rv-note"); box.focus(); box.setSelectionRange(box.value.length, box.value.length);
-  }
   function tag(m) {
     const { ds, r, again } = now();
     if (!r || again) return;
@@ -248,7 +240,7 @@
 
   const keyed = (name, key) => [name, h("kbd", { "aria-hidden": "true" }, key)];
   /* The keys that aren't on a button. They change with the tools that are on. */
-  const keyList = (r) => h("p", { class: "dim small keys" }, [["N", "write a note"], ["U", "undo"], ["← →", "previous, next"], ...(has("modes") && r.verdict !== "pass" ? [["1 to 9", "failure names"]] : []), ...(has("quote") ? [["Q", "quote selected text"]] : []), ...(flagsOf(CC.dataset(), r) ? [["H", has("flags") ? "hide highlights" : "show highlights"]] : []), ["Esc", "leave the note"]].map(([a, b]) => h("span", null, h("kbd", null, a), " " + b)));
+  const keyList = (r) => h("p", { class: "dim small keys" }, [["N", "write a note"], ["U", "undo"], ["← →", "previous, next"], ...(has("modes") && r.verdict !== "pass" ? [["1 to 9", "failure names"]] : []), ...(flagsOf(CC.dataset(), r) ? [["H", has("flags") ? "hide highlights" : "show highlights"]] : []), ["Esc", "leave the note"]].map(([a, b]) => h("span", null, h("kbd", null, a), " " + b)));
 
   /* Mark each quote in what is drawn. Only letters and digits are compared, because the page shows
      **bold** and lists where the quote has the characters that make them. */
@@ -300,7 +292,7 @@
 
   CC.view({ id: "review", name: "Review",
     key(e) {
-      const k = e.key.toLowerCase(), go = { p: () => judge(true), f: () => judge(false), s: skip, u: undo, z: undo, n: () => document.getElementById("rv-note")?.focus(), arrowright: () => step(1), arrowleft: () => step(-1), q: () => has("quote") && quote(), h: () => toggle("flags") }[k];
+      const k = e.key.toLowerCase(), go = { p: () => judge(true), f: () => judge(false), s: skip, u: undo, z: undo, n: () => document.getElementById("rv-note")?.focus(), arrowright: () => step(1), arrowleft: () => step(-1), h: () => toggle("flags") }[k];
       if (e.repeat) return;
       if (k === "enter") { const x = now(); if (document.activeElement === document.body && !x.again && x.r?.a) { e.preventDefault(); keep(); } return; }
       if (go) { e.preventDefault(); go(); }
@@ -315,7 +307,7 @@
       if (ds.faked) return h("div", { class: "review" }, h("h1", null, "Fake labels are on."), h("p", null, "Turn them off to add your own."), h("div", null, h("button", { class: "btn main", on: { click: () => CC.setFake(false) } }, "Turn off")));
       if (again && again.said.length >= again.ids.length) return secondLook(ds, rows, again);
       const k = totals(ds, rows);
-      if (!again && (!r || (CC.ui.finished && !k.todo))) return h("div", { class: "review" }, h("h1", null, `You've labeled all ${k.done.toLocaleString()}.`), interval(k.ci), keyLine(k),
+      if (!again && (!r || (CC.ui.finished && !k.todo))) return h("div", { class: "review" }, h("h1", null, `You've labeled all ${k.done.toLocaleString()}.`), interval(k.ci), keyLine(k), flagScore(ds, rows),
         h("div", { class: "row" }, h("button", { class: "btn main", on: { click: () => CC.go("failures") } }, "Sort the failures"), h("button", { class: "btn", on: { click: () => { CC.tool("again", true); startAgain(ds, rows); CC.set({ finished: false }); } } }, "Take a second look"), h("button", { class: "btn", on: { click: () => goTo(rows[0].id) } }, "Go back through them"), history_.length > 0 && link("Undo the last one", undo)));
       if (!r) return h("div", { class: "review" }, h("h1", null, "That trace is gone."), link("Back to review", () => { CC.tool("again", false); goTo(null); }));
       const d = draftOf(ds, r), seen = again ? "todo" : r.verdict, n = rows.findIndex((x) => x.id === r.id) + 1, list = has("modes") && !again ? names(rows) : [], shown = CC.ui.open?.rvmodes ? list : uniq([...list.slice(0, 9), ...d.modes.filter((m) => m)]);
@@ -341,5 +333,6 @@
     } });
   /* For the Failures page. */
   CC.names = { all: names, clean: asName, change: rename, remove: dropAll, remember, undo, last: () => history_.at(-1), trouble: () => trouble };
-  CC.reading = (ds, r) => { const said = h("div", { class: "said" }, CC.conversation(r, false), given(CC.full(ds, r.t)) || told(ds)), looks = has("flags") ? lookHere(ds, r, said) : null; return [looks, said]; };
+  CC.flags = flagsOf; CC.flagScore = flagScore; CC.GIVEN = GIVEN;
+  CC.reading = (ds, r, open = false) => { const said = h("div", { class: "said" }, CC.conversation(r, open), given(CC.full(ds, r.t)) || told(ds)), looks = has("flags") ? lookHere(ds, r, said) : null; return [looks, said]; };
 }

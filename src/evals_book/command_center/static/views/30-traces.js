@@ -3,7 +3,9 @@
   const test = (r, f, skip) => (skip === "verdict" || !f.verdict || r.verdict === f.verdict)
     && (skip === "mode" || f.mode == null || (f.mode === "" ? r.verdict === "fail" && !r.modes.length : r.modes.includes(f.mode)))
     && Object.entries(f.dims || {}).every(([d, v]) => skip === d || r.tuple[d] === v)
+    && (skip === "flag" || !f.flag || (f.flag === "yes") === marked(r))
     && (!f.q || f.q.toLowerCase().split(/\s+/).every((w) => r.hay.includes(w)));
+  const marked = (r) => !!CC.flags(CC.dataset(), r)?.flags.length;
   const shown = () => rowsOf(CC.dataset()).filter((r) => test(r, CC.ui.f));
   const setF = (patch) => CC.set({ f: { ...CC.ui.f, ...patch }, trace: null });
 
@@ -14,6 +16,7 @@
       out.push(h("div", { class: "facet" }, h("h3", null, name), (CC.ui.open?.["f-" + name] || values.length <= 10 ? values : values.filter(([v], i) => i < 8 || v === cur)).map(([v, label, has]) => { const n = pool.filter(has).length; return h("button", { id: `f-${key}-${v}`.replace(/\s/g, "_"), "aria-pressed": String(cur === v), on: { click: () => set(cur === v ? undefined : v) } }, h("span", null, label), h("span", { class: "num" }, n)); }), values.length > 10 && link(CC.ui.open?.["f-" + name] ? "Show fewer" : `Show all ${values.length}`, () => CC.set({ open: { ...CC.ui.open, ["f-" + name]: !CC.ui.open?.["f-" + name] } }))));
     };
     group("Label", "verdict", ["pass", "fail", "todo"].map((v) => [v, V(v), (r) => r.verdict === v]), f.verdict, (v) => setF({ verdict: v }));
+    if (Object.keys(CC.dataset().prereview?.traces || {}).length) group("Pre-review", "flag", [["yes", "Something marked", marked], ["no", "Nothing marked", (r) => !marked(r)]], f.flag, (v) => setF({ flag: v }));
     const modes = modesOf(rows);
     if (modes.length) group("Failure mode", "mode", [...modes.map((m) => [m.mode, human(m.mode), (r) => r.modes.includes(m.mode)]), ["", "not named yet", (r) => r.verdict === "fail" && !r.modes.length]], f.mode, (v) => setF({ mode: v }));
     for (const d of dimsOf(rows)) group(d[0].toUpperCase() + d.slice(1), d, uniq(rows.map((r) => r.tuple[d]).filter(Boolean)).sort().map((v) => [v, v, (r) => r.tuple[d] === v]), f.dims?.[d], (v) => { const dims = { ...f.dims }; v === undefined ? delete dims[d] : (dims[d] = v); setF({ dims }); });
@@ -51,8 +54,8 @@
       h("div", null, h("button", { class: "btn", id: "label", on: { click: () => CC.go("review", { trace: r.id, finished: false, f: {} }) } }, r.a ? "Change label" : "Label this trace")),
       CC.findingsOn(r),
       CC.ui.raw ? h("pre", { class: "scroll", css: { margin: 0 } }, h("code", null, JSON.stringify(CC.full(CC.dataset(), r.t), null, 2).slice(0, 400000))) : [
-        CC.conversation(r, true),
-        Object.entries(rest).map(([k, v]) => h("div", { class: "stack tight" }, h("h3", { class: "dim" }, human(k)), v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([a, b]) => h("p", { css: { "max-width": "76ch" } }, h("span", { class: "dim" }, human(a) + ": "), txt(b))) : turnText(typeof v === "string" ? v : txt(v))))],
+        CC.reading(CC.dataset(), r, true),
+        Object.entries(rest).filter(([k]) => !CC.GIVEN.includes(k)).map(([k, v]) => h("div", { class: "stack tight" }, h("h3", { class: "dim" }, human(k)), v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([a, b]) => h("p", { css: { "max-width": "76ch" } }, h("span", { class: "dim" }, human(a) + ": "), txt(b))) : turnText(typeof v === "string" ? v : txt(v))))],
       verdicts.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Judge verdicts"), verdicts.map((x) => h("div", { class: "row" }, h("span", { css: { "min-width": "110px" } }, x.run.name), V(x.row.passed ? "pass" : "fail"), r.a && h("span", { class: "dim small" }, x.row.passed === r.a.passed ? `agrees with ${CC.dataset().faked ? "the fake label" : "you"}` : `disagrees with ${CC.dataset().faked ? "the fake label" : "you"}`)))),
       talk.length > 1 && h("div", { class: "stack tight" }, h("h3", null, "Same conversation"), talk.map((x) => h("button", { class: "near", "aria-current": String(x === r), on: { click: () => CC.openTrace(x.id) } }, V(x.verdict, x.id), h("span", { class: "small clip" + (x === r ? " dim" : "") }, x.input)))),
       near.length > 0 && h("div", { class: "stack tight" }, h("h3", null, "Closest traces by tuple"), near.map(({ x }) => h("button", { class: "near", on: { click: () => CC.openTrace(x.id) } }, V(x.verdict, x.id), h("span", { class: "small" }, h("span", { class: "dim" }, dims.filter(([d, v]) => x.tuple[d] !== v).map(([d]) => x.tuple[d]).join(", ") + " "), h("span", { class: "clip" }, x.input))))));
@@ -77,7 +80,7 @@
       if (!ds) return h("div", { class: "pad stack" }, h("h1", null, "No traces yet"), h("p", null, CC.next().text), cmd(CC.next().cmd));
       const cur = list.find((r) => r.id === CC.ui.trace) || list[0];
       if (cur) CC.ui.trace = cur.id;
-      const cap = CC.ui.cap || 200, where = list.indexOf(cur), from = where >= cap ? where - 20 : 0, active = f.q || f.verdict || f.mode != null || Object.keys(f.dims || {}).length;
+      const cap = CC.ui.cap || 200, where = list.indexOf(cur), from = where >= cap ? where - 20 : 0, active = f.q || f.verdict || f.mode != null || Object.keys(f.dims || {}).length || f.flag;
       return h("div", { class: "desk" },
         h("aside", { class: "facets", "data-keep": "facets", "aria-label": "Filters" }, facets(rows)),
         h("div", { class: "list", "data-keep": "list" },
