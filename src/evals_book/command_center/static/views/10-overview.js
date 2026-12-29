@@ -5,7 +5,7 @@
   /* The loop every eval effort goes around, whatever the app or tool. */
   const LOOP = [
     ["Look", "Read real traces before you pick a metric.", "review"],
-    ["Name", "Sort what went wrong into a few named failures.", "insights"],
+    ["Name", "Sort what went wrong into a few named failures.", "failures"],
     ["Measure", "Count each failure. Test an AI judge against your own labels.", "judges"],
     ["Improve", "Change one thing, then run the same traces again.", "runs"],
     ["Watch", "Sample live traffic for failures you haven't seen.", "anatomy"],
@@ -20,7 +20,7 @@
     const rows = rowsOf(ds), k = totals(ds, rows), modes = modesOf(rows), left = Math.min(ENOUGH, k.n) - k.done, name = ds.demo ? "the ferry example" : ds.name;
     if (left > 0) { return { at: 0, text: `${k.done ? "Label" : "Read and label"} ${k.done ? plural(left, "more trace") : plural(left, "trace")} in ${name}.`, go: [k.done ? "Keep going" : "Start", () => CC.go("review", { trace: null, f: {} })] }; }
     if (k.uncoded.length || (k.fail && !modes.length)) return { at: 1, text: k.part ? `Some failures in ${name} have no name yet.` : `${plural(k.uncoded.length, "failure")} in ${name} ${k.uncoded.length === 1 ? "has" : "have"} no name yet.`, go: [k.uncoded.length === 1 ? "Name it" : "Name them", () => CC.go("failures")] };
-    if (!CC.runs().some((r) => r.judge && r.config.traces === ds.path)) return { at: 2, text: modes.length ? `Write a check for the most common failure: ${human(modes[0].mode)}.` : `Nothing has failed in ${name}. Try harder inputs before you trust that.`, go: ["See the failures", () => CC.go("insights")] };
+    if (!CC.runs().some((r) => r.judge && r.config.traces === ds.path)) return { at: 2, text: modes.length ? `Every failure in ${name} has a name. Check that each name holds together, then pick one to measure.` : `Nothing has failed in ${name}. Try harder inputs before you trust that.`, go: modes.length ? ["Review the names", () => CC.go("failures")] : ["See the failures", () => CC.go("insights")] };
     return { at: 3, text: "You have a judge you can compare with your labels. Change the app, then run the same traces again.", go: ["Compare runs", () => CC.go("runs")] };
   }
 
