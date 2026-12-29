@@ -48,7 +48,7 @@
       real.length > 0 && h("div", { class: "row tight" }, real.map(([d, v]) => r.tuple[d] ? h("button", { class: "tag", tip: `Show every trace with ${d}: ${r.tuple[d]}`, on: { click: () => CC.filter({ dims: { [d]: r.tuple[d] } }) } }, h("span", { class: "dim" }, d), v.slice(0, 120)) : h("span", { class: "tag" }, h("span", { class: "dim" }, d), v.slice(0, 120)))),
       r.a ? h("div", { class: "note stack tight " + r.verdict }, h("p", null, r.a.note || (r.a.passed ? "Passed, no note." : "Failed, no note.")), r.modes.length > 0 && h("div", { class: "row tight" }, r.modes.map((m) => h("button", { class: "tag", on: { click: () => CC.filter({ mode: m }) } }, human(m)))))
         : null,
-      h("div", null, h("button", { class: "btn", id: "label", on: { click: () => CC.go("review", { trace: r.id, finished: false, naming: false, f: {} }) } }, r.a ? "Change label" : "Label this trace")),
+      h("div", null, h("button", { class: "btn", id: "label", on: { click: () => CC.go("review", { trace: r.id, finished: false, f: {} }) } }, r.a ? "Change label" : "Label this trace")),
       CC.findingsOn(r),
       CC.ui.raw ? h("pre", { class: "scroll", css: { margin: 0 } }, h("code", null, JSON.stringify(CC.full(CC.dataset(), r.t), null, 2).slice(0, 400000))) : [
         CC.conversation(r, true),

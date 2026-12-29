@@ -222,7 +222,7 @@ CC.go = (view, patch = {}) => {
 CC.openTrace = (id, ds) => { CC.go("traces", { trace: id, f: {}, ...(ds ? { ds } : {}) }); document.querySelector('.item[aria-current="true"]')?.scrollIntoView({ block: "center" }); };
 CC.filter = (f) => CC.go("traces", { f, trace: null });
 CC.render = (fresh = false) => {
-  if (!CC.state) return;
+  if (!CC.state || CC.hold > Date.now()) return; // don't redraw under something being dragged
   const main = document.getElementById("main"), act = document.activeElement, id = act?.id;
   const sel = act && "selectionStart" in act && act.type !== "range" ? [act.selectionStart, act.selectionEnd] : null;
   const pos = fresh ? [] : [...main.querySelectorAll("[data-keep]")].map((e) => [e.dataset.keep, e.scrollTop, e.scrollLeft]);
