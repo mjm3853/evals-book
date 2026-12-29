@@ -75,7 +75,7 @@
       h("div", { class: "stack" }, h("h3", null, "Anything that sends to a Collector"), h("p", { class: "dim" }, "Any language works. The Collector's file exporter writes the standard JSON form. Prompts and replies are left out unless the library is told to record them."), code("exporters:\n  file:\n    path: data/raw/my_app.jsonl\nservice:\n  pipelines:\n    traces:\n      receivers: [otlp]\n      exporters: [file]"), code("OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_latest_experimental\nOTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=SPAN_ONLY")),
       h("div", { class: "stack" }, h("h3", null, "LangSmith"), h("p", { class: "dim" }, "Copies every step of your recent traces and changes nothing there. Tested against a stand-in server, not yet a real account."), code('export LANGSMITH_API_KEY=...\nuv run --with langsmith \\\n    python -m evals_book.langsmith_export \\\n    "my project" -n 50'), h("p", { class: "dim" }, "Real traces can hold names, messages and account details. Keep them out of the repo: it is public."))));
 
-  CC.view({ id: "anatomy", name: "Anatomy",
+  CC.view({ id: "anatomy", more: true, name: "Anatomy",
     key(e) {
       const { list, t, x } = now(), by = { ArrowRight: 1, ArrowLeft: -1 }[e.key], up = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[e.key];
       if (!t || !(by || up)) return;

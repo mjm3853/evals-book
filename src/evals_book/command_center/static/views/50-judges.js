@@ -33,7 +33,7 @@
     return h("div", { class: "lab" }, h("div", { class: "stack" }, ctl("rate", "True pass rate", 5, 95), ctl("tpr", "TPR: passes good traces", 0, 100), ctl("tnr", "TNR: catches bad traces", 0, 100), ctl("n", "Human labels", 20, 300, "")), box);
   };
 
-  CC.view({ id: "judges", name: "Judges", render() {
+  CC.view({ id: "judges", more: () => !CC.state.runs.length, name: "Judges", render() {
     const js = CC.runs().filter((r) => r.judge), cur = js.find((r) => r.path === CC.ui.run) || js[0], j = cur?.judge;
     const ds = cur && CC.sets().find((d) => d.path === cur.config.traces), by = ds && new Map(rowsOf(ds).map((r) => [r.id, r]));
     return h("div", null,

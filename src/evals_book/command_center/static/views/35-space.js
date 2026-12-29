@@ -236,7 +236,7 @@
       label: `3D ${v.name.toLowerCase()} view of ${plural(rows.length, "trace")} in ${ds.name}: ${failNote(rows)}. The Traces page lists the same traces as text.` });
   };
 
-  CC.view({ id: "space", name: "Space",
+  CC.view({ id: "space", more: true, name: "Space",
     key(e) {
       const S = CC.scene, rows = rowsOf(CC.dataset()), go = { ArrowLeft: () => S.turn(-0.12, 0), ArrowRight: () => S.turn(0.12, 0), ArrowUp: () => S.turn(0, 0.08), ArrowDown: () => S.turn(0, -0.08), "+": () => S.zoom(1.2), "=": () => S.zoom(1.2), "-": () => S.zoom(1 / 1.2), 0: () => S.home() }[e.key];
       if (go) { e.preventDefault(); go(); }

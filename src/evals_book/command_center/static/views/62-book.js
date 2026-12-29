@@ -26,7 +26,7 @@
   }, "ruler");
 
 }
-CC.view({ id: "book", learn: true, name: "Book", render() {
+CC.view({ id: "book", more: true, learn: true, name: "Book", render() {
   const S = CC.state, c = S.chapters.find((x) => x.n === CC.ui.ch) || CC.place(), part = S.parts.find((p) => p.numeral === c.part), concepts = S.concepts.filter((x) => x.ch === c.n);
   const sets = CC.sets().filter((d) => !d.demo && (d.path + "/").includes(chNN(c.n))), done = c.sections.filter((x) => x.done).length;
   const toc = h("nav", { class: "toc", "data-keep": "toc", "aria-label": "Chapters" }, S.parts.map((p) => [h("p", null, `${p.numeral}. ${p.title}`), S.chapters.filter((x) => x.part === p.numeral).map((x) => h("button", { id: "ch-" + x.n, "aria-current": String(x === c), on: { click: () => CC.set({ ch: x.n }) } }, h("span", { class: "num" }, x.n), h("span", null, x.title), h("span", { class: "pips" }, x.sections.map((y) => h("i", { class: y.done && "on" })))))]));

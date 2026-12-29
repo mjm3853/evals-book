@@ -1,5 +1,5 @@
 "use strict";
-CC.view({ id: "runs", name: "Runs", render() {
+CC.view({ id: "runs", more: () => !CC.state.runs.length, name: "Runs", render() {
   const runs = CC.runs(), cur = runs.find((r) => r.path === CC.ui.run) || runs[0];
   if (!cur) return h("div", { class: "pad stack", css: { "max-width": "760px" } }, h("h1", null, "No runs yet"), h("p", null, "Experiments that use evals_book.tracking save a config, results and a summary to runs/. Copy the template to start one."), cmd("cp -r experiments/_template experiments/my-experiment"), h("p", { class: "dim" }, "Running the template as it is makes two paid model calls."));
   const nums = Object.entries(cur.summary).filter(([, v]) => typeof v === "number"), family = runs.filter((r) => r.name === cur.name && r !== cur), cols = uniq(cur.results.slice(0, 50).flatMap((r) => Object.keys(r))).slice(0, 8), only = CC.ui.failsOnly, hasPass = cols.includes("passed"), rows = cur.results.filter((r) => !only || !hasPass || r.passed === false).slice(0, 200);

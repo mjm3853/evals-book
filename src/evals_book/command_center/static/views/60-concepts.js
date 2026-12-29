@@ -58,7 +58,7 @@
   };
 
   const labNames = { judge: "Judge lab", kappa: "Agreement lab", chance: "How many traces?", tuples: "Tuple lab", gulfs: "Diagram" };
-  CC.view({ id: "concepts", learn: true, name: "Concepts", render() {
+  CC.view({ id: "concepts", more: true, learn: true, name: "Concepts", render() {
     const all = CC.state.concepts, cur = all.find((c) => c.id === CC.ui.concept) || all.find((c) => c.ch === CC.place().n && c.lab) || all[0], hit = CC.ui.onlyLabs ? all.filter((c) => c.lab) : all;
     const go = (id) => { CC.set({ concept: id }); document.getElementById("concept").scrollIntoView({ block: "start" }); };
     const used = all.filter((c) => c.see.includes(cur.id) && !cur.see.includes(c.id));
