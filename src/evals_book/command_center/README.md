@@ -104,7 +104,7 @@ memory (`fake.py`), are never written to disk, and hide your real labels while t
 
 ## Adding a page
 
-Add a file to `static/views/`. Files load in name order, which is also the order of the tabs. Tabs about your traces come first; `learn: true` puts one with the reading pages:
+Add a file to `static/views/`. Files load in name order, which is also the order of the tabs. Tabs about your traces come first. `more: true` puts a page in the More menu, and `learn: true` lists it there under Learn:
 
 ```js
 "use strict";

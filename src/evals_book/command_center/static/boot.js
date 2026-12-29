@@ -2,9 +2,11 @@
 "use strict";
 CC.header = () => {
   const ds = CC.dataset(), all = CC.sets();
+  const inMore = (v) => typeof v.more === "function" ? v.more() : !!v.more, cur = CC.views.find((v) => v.id === CC.ui.view), navBtn = (v) => h("button", { id: "nav-" + v.id, "aria-current": v.id === CC.ui.view ? "page" : null, on: { click: () => CC.go(v.id) } }, v.name);
   document.getElementById("bar").replaceChildren(
     h("strong", null, "Evals command center"),
-    h("nav", { "aria-label": "Pages" }, [["Start", (v) => v.id === "overview"], ["Your traces", (v) => v.id !== "overview" && !v.learn], ["Learn", (v) => v.learn]].map(([name, mine]) => h("div", { role: "group", "aria-label": name }, CC.views.filter(mine).map((v) => h("button", { id: "nav-" + v.id, "aria-current": v.id === CC.ui.view ? "page" : null, on: { click: () => CC.go(v.id) } }, v.name))))),
+    h("nav", { "aria-label": "Pages" }, [["Start", (v) => v.id === "overview"], ["Your traces", (v) => v.id !== "overview" && !inMore(v)]].map(([name, mine]) => h("div", { role: "group", "aria-label": name }, CC.views.filter(mine).map(navBtn)))),
+    h("details", { class: "more", id: "nav-more" }, h("summary", { class: cur && inMore(cur) ? "on" : null }, cur && inMore(cur) ? cur.name : "More"), h("div", { class: "menu" }, [["Explore", (v) => inMore(v) && !v.learn], ["Learn", (v) => inMore(v) && v.learn]].map(([name, mine]) => [h("p", null, name), CC.views.filter(mine).map(navBtn)]))),
     h("div", { class: "end" },
       all.length > 0 && h("select", { id: "ds", "aria-label": "Trace set", on: { change: (e) => CC.set({ ds: e.target.value, trace: null, f: {} }) } }, all.map((d) => h("option", { value: d.path, selected: d === ds }, d.demo ? "Made-up example: ferry" : d.name))),
       (CC.ui.fake || !ds?.demo) && h("button", { class: "find", id: "fake-on", "aria-pressed": String(!!CC.ui.fake), tip: "Random labels for trying the charts. Nothing is saved to your files.", on: { click: () => CC.setFake(!CC.ui.fake) } }, "Fake labels"),
@@ -106,6 +108,7 @@ async function poll() {
   }
   setTimeout(poll, document.hidden ? 8000 : 2000);
 }
+document.addEventListener("click", (e) => { const m = document.getElementById("nav-more"); if (m?.open && !m.contains(e.target)) m.open = false; });
 try { Object.assign(CC.ui, JSON.parse(localStorage.getItem("evals-command-center") || "{}")); } catch { /* first visit */ }
 if (CC.views.some((x) => x.id === location.hash.slice(1))) CC.ui.view = location.hash.slice(1);
 addEventListener("hashchange", route); addEventListener("popstate", route);
